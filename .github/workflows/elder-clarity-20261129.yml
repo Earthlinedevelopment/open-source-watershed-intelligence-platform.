@@ -1,0 +1,38 @@
+name: Earthline Elder progress, latency and map clarity gate
+on:
+  pull_request:
+    branches: [pages-live]
+    paths:
+      - earthline-elder-restored-17097.js
+      - earthline-elder-worker-17129.js
+      - tests/elder-clarity-20261129.mjs
+      - .github/workflows/elder-clarity-20261129.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  elder-clarity-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Parse all changed JavaScript
+        run: |
+          node --check earthline-elder-restored-17097.js
+          node --input-type=module --check < earthline-elder-worker-17129.js
+          node --check tests/elder-clarity-20261129.mjs
+      - name: Install browser
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Test live page using isolated candidate Elder scripts
+        run: node tests/elder-clarity-20261129.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: elder-clarity-20261129
+          path: artifacts/elder-clarity-20261129
+          retention-days: 14
