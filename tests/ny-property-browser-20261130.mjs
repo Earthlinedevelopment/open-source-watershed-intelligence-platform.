@@ -80,6 +80,27 @@ try {
      displayed:window.EARTHLINE_DISPLAYED_RUN_16151?.tier||null
    };
  });
+ const woodedData=await page.evaluate(()=>{
+   const m=(typeof earthlineMap!=='undefined'&&earthlineMap)||window.earthlineMap;
+   const style=m?.getStyle?.()||{};
+   const layers=(style.layers||[]).filter(l=>/landcover|landuse|forest|wood|vegetation|tree|park/i.test(String(l.id||'')+' '+String(l['source-layer']||'')));
+   const records=[];
+   const sources=[...new Set(layers.map(l=>l.source).filter(Boolean))];
+   for(const source of sources){
+     for(const sourceLayer of [...new Set(layers.filter(l=>l.source===source).map(l=>l['source-layer']).filter(Boolean))]){
+       try {
+         const all=m.querySourceFeatures(source,{sourceLayer})||[];
+         records.push({source,sourceLayer,total:all.length,
+          samples:all.slice(0,10).map(f=>({type:f.geometry?.type,properties:f.properties}))});
+       }catch(e){records.push({source,sourceLayer,error:String(e).slice(0,130)})}
+     }
+   }
+   return {layers:layers.map(l=>({id:l.id,source:l.source,sourceLayer:l['source-layer'],filter:l.filter})).slice(0,35),
+     records,styleSourceIds:Object.keys(style.sources||{}),satCanvas:!!(typeof M!=='undefined'&&M.satCanvas),
+     mapCanvasReady:!!m?.getCanvas?.(),zoom:m?.getZoom?.()};
+ });
+ console.log('NY_PROPERTY_BROWSER_WOODED_LAYERS '+JSON.stringify(woodedData).slice(0,13000));
+
  console.log('NY_PROPERTY_BROWSER_MODEL '+JSON.stringify(model).slice(0,12000));
  pass('some verified Property swales survive',model.count>0&&!model.halt,{count:model.count,halt:model.halt});
  pass('accepted Property corridors have mean slope <= 4%',model.over4===0&&model.count>0,{maxSlope:model.maxSlope,violations:model.over4});
