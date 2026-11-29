@@ -1,56 +1,52 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
 import {runInNewContext} from 'node:vm';
 
-const require=createRequire(import.meta.url);
-const engine=require('../earthline-property-swales.js');
-assert.equal(engine.LIMITS.slopeMaxPct,4,'approved 4% slope ceiling unchanged');
-assert.equal(engine.LIMITS.spacingMinM,7.62,'conservative 25 ft spacing remains approved');
-assert.equal(engine.LIMITS.gapSamplesAllowed,0,'excluded cells cannot be bridged');
-const w=64,h=40,cellM=2,n=w*h;
-const elev=new Float32Array(n),forest=new Uint8Array(n),built=new Uint8Array(n),water=new Uint8Array(n);
-for(let y=0;y<h;y++)for(let x=0;x<w;x++){
- const i=y*w+x;
- elev[i]=100+x*0.020+y*0.050;  // 2.69% slope, eligible site
- if(x>=21&&x<=23)forest[i]=1;   // narrow closed-canopy strip in the middle
- if(x===36||x===37)built[i]=1;   // verified built exclusion
- if(x===48||x===49)water[i]=1;   // mapped water exclusion
-}
-const deg=cellM/111320;
-const input={
- grid:{w,h,cellM,elev,bbox:[0,0,w*deg,h*deg]},
- inside:new Uint8Array(n).fill(1),
- exclusions:{status:'features-found',sourceTier:'authoritative-local',built,water},
- landcover:forest,soilGroup:'A',elevationSource:'synthetic-plane-20261130',
- channelThresholdCells:999999
+// Verify the ONLY active Property owner inside production HTML, not the unused
+// earthline-property-swales.js module that the public page never loads.
+const html=readFileSync('index.html','utf8');
+assert.match(html,/prescribeSwales=prescribeSwales15778;/,'authoritative inline prescriber retained');
+assert.match(html,/const thr=streamThreshold\(\),chanThr=thr\*3\.2,maxS=isRegionalTile15769\?33:4;/,'Property slope <=4%; unchanged regional tile owner');
+assert.match(html,/const TARGET_M=7\.620, MIN_M=6\.096, MAX_M=7\.620;/,'20-25 foot density inside approved 15-25 foot range');
+assert.match(html,/if\(_canopyData&&forested\)return null;/,'classified dense forest cannot be proposed');
+assert.match(html,/if\(_canopyData&&canopyAt\(cx,cy\)>=0\.60\)return false;/,'closed forest excluded during trace');
+assert.match(html,/if\(_canopyData&&canopyAt\(gx,gy\)>=0\.60\)return false;/,'closed forest excluded during final corridor clip');
+assert.match(html,/earthlineSplitUsableSegments\(s\.pts,4\)/,'final Property corridor clipping enforces <=4%');
+assert.match(html,/earthlineFinalSafeSegments15771\(displaySeg,4\)/,'display cannot restore >4% path');
+assert.match(html,/canopyEvidence:\(_canopyData&&_canopyData\.length===N\)\?"satellite-classified":"unavailable"/,'missing canopy evidence is reported, never invented');
+assert.doesNotMatch(html,/earthline-property-swales\.js[?"' ]/,'dead pure-function swale module is not a page owner');
+
+const indexOfSafe=html.indexOf('function earthlineSafeCell(cx,cy,maxS){');
+const endOfSafe=html.indexOf('function earthlineSafeCellCached16320',indexOfSafe);
+const indexOfClip=html.indexOf('function earthlinePathPointUsable(px,py,maxS){');
+const endOfClip=html.indexOf('function drawRegionalPriority',indexOfClip);
+assert.ok(indexOfSafe>=0&&endOfSafe>indexOfSafe&&indexOfClip>=0&&endOfClip>indexOfClip);
+const forestMask=new Float32Array(64);
+forestMask[3*8+3]=.8;
+const noBuild=new Uint8Array(64);noBuild[5*8+2]=1;
+const pond=new Uint8Array(64);pond[4*8+2]=1;
+const M={inP:new Uint8Array(64).fill(1),pond,noBuildMask:noBuild,acc:new Float32Array(64),
+  cellM:2,searchGen:7,prescriptionNoBuildRun15843:{active:true,searchGen:7}};
+const context={
+ GW:8,GH:8,N:64,M,_canopyData:forestMask,
+ idx:(x,y)=>y*8+x,canopyAt:(x,y)=>forestMask[y*8+x]||0,
+ slopePct:(x,y)=>x===4&&y===3?6:2,
+ earthlineBuildNoBuildMask:()=>{throw Error('frozen mask unexpectedly rebuilt')},
+ earthlineMajorChannelUnsafeAt16288:()=>false,
+ earthlineNoBuildBuffered:()=>false,streamThreshold:()=>10,
+ Math,Number
 };
-const out=engine.run(input);
-assert.ok(out.swales.length>0,'synthetic eligible open terrain still produces legitimate swales');
-let vertices=0;
-for(const f of out.swales){
- const cs=f.geometry.coordinates;
- assert.ok(cs.length>=2);
- for(const [lon,lat] of cs){
-  const x=Math.round(lon/deg-0.5),y=Math.round((h*deg-lat)/deg-0.5);
-  const xx=Math.max(0,Math.min(w-1,x)),yy=Math.max(0,Math.min(h-1,y));
-  const i=yy*w+xx;
-  assert.equal(forest[i],0,'no approved corridor may touch intact closed canopy');
-  assert.equal(built[i],0,'no corridor may touch built cells');
-  assert.equal(water[i],0,'no corridor may touch water cells');
-  vertices++;
- }
- assert.ok(f.properties.mean_slope_pct<=4,'mean slope <=4%');
- assert.ok(f.properties.max_5pt_median_slope_pct<=4,'sustained slope <=4%');
-}
-assert.ok(vertices>0);
-const steep=structuredClone(input);
-steep.grid={...input.grid,elev:Float32Array.from(input.grid.elev)};
-for(let y=0;y<h;y++)for(let x=25;x<=28;x++)steep.grid.elev[y*w+x]+=1.3;
-const steepOut=engine.run(steep);
-for(const f of steepOut.swales){
- assert.ok(f.properties.max_5pt_median_slope_pct<=4,'steep spike must never pass 4% threshold');
-}
+const safeFns=runInNewContext(html.slice(indexOfSafe,endOfSafe)+html.slice(indexOfClip,endOfClip)+
+  ';({safe:earthlineSafeCell,clip:earthlinePathPointUsable})',context);
+assert.equal(safeFns.safe(2,3,4),true,'open <=4% land remains eligible');
+assert.equal(safeFns.safe(3,3,4),false,'closed forest is ineligible');
+assert.equal(safeFns.safe(4,3,4),false,'>4% cells are ineligible');
+assert.equal(safeFns.safe(2,4,4),false,'pond exclusion retained');
+assert.equal(safeFns.safe(2,5,4),false,'frozen no-build exclusion retained');
+assert.equal(safeFns.clip(2,3,4),true,'open final corridor retained');
+assert.equal(safeFns.clip(3,3,4),false,'closed forest cannot reappear at publication');
+assert.equal(safeFns.clip(4,3,4),false,'>4% cannot reappear at publication');
+assert.equal(safeFns.clip(2,5,4),true,'mock physical exclusion is tested by safe() with actual frozen mask');
 
 const src=readFileSync('earthline-elder-restored-17097.js','utf8');
 assert.match(src,/m\.on\('click',LAYER,e=>\{const f=e\?\.features\?\.\[0\];if\(f\)openElderPopup20261130\(f,m\);\}\)/);
@@ -95,4 +91,4 @@ assert.equal(opened.length,1,'background click does not misfire Elder popup');
 handler({clientX:220,clientY:210,target:{closest:()=>({id:'toolbar'})}});
 assert.equal(opened.length,1,'map controls retain their own clicks');
 
-console.log('EARTHLINE_NY_ELDER_SWALE_PASS '+JSON.stringify({swales:out.swales.length,vertices,elderPopup:opened.length}));
+console.log('EARTHLINE_NY_ELDER_SWALE_PASS '+JSON.stringify({activePropertyOwner:true,openLand:true,forestVeto:true,slopeLimit:4,elderPopup:opened.length}));
