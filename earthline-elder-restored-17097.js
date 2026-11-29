@@ -446,7 +446,7 @@
   function dynamicKey(b){return Array.isArray(b)?b.map(v=>Number(v).toFixed(6)).join(','):''}
   function dynamicWorker(){
     if(state.dynamic.worker)return state.dynamic.worker;
-    const w=new Worker('earthline-elder-worker-17129.js',{type:'module'});
+    const w=new Worker('earthline-elder-worker-17129.js?v=20261129-metadata-prefetch',{type:'module'});
     w.onmessage=e=>{
       const id=e.data?.id,p=state.dynamic.pending.get(id);
       if(!p)return;
