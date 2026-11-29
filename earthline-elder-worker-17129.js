@@ -79,16 +79,19 @@ function projectedWindow(image,bbox){
   wh=Math.max(1,Math.min(image.getHeight()-row0,wh));
   return {origin,res,ib,rx,ry,ox,oy,col0,row0,ww,wh,left,right,bottom,top};
 }
-async function processTile(py,q,bbox,maxPerTile=240){
-  const url=ROOT+q+".tif";
-  const transport=RANGE_PROXY+"?q="+encodeURIComponent(q);
-  let tif,image;
+/* Start GeoTIFF network metadata I/O while the Python detector initializes.
+   Keep raster reads and the shared Pyodide filesystem strictly serial. */
+async function openTileImageM29(q){
   try{
-    tif=await fromUrl(transport,{cacheSize:32});
-    image=await tif.getImage();
-  }catch(err){
-    return {features:[],tile:{quadkey:q,status:"NO_TILE",error:String(err?.message||err)}};
-  }
+    const tif=await fromUrl(RANGE_PROXY+"?q="+encodeURIComponent(q),{cacheSize:32});
+    return {image:await tif.getImage()};
+  }catch(err){return {error:String(err?.message||err)}}
+}
+async function processTile(py,q,bbox,maxPerTile=240,opened){
+  const url=ROOT+q+".tif";
+  const tile=opened||await openTileImageM29(q);
+  if(tile.error)return {features:[],tile:{quadkey:q,status:"NO_TILE",error:tile.error}};
+  const image=tile.image;
   const debugGeo={origin:image.getOrigin(),resolution:image.getResolution(),bbox:image.getBoundingBox(),projectedSW:merc(bbox[0],bbox[1]),projectedNE:merc(bbox[2],bbox[3])};
   const w=projectedWindow(image,bbox);
   if(!w)return {features:[],tile:{quadkey:q,status:"NO_INTERSECTION",debugGeo}};
@@ -164,10 +167,12 @@ async function detect(bbox,{displayPerTile=24,maxPerTile=240}={}){
   if(!(bbox[0]<bbox[2]&&bbox[1]<bbox[3]))throw new Error("invalid bbox order");
   const qs=bboxTiles(bbox);
   if(qs.length>16)throw new Error("bounded AOI required; "+qs.length+" CHMv2 tiles");
+  const metadataFlights=qs.map(q=>openTileImageM29(q));
   const py=await ensurePy();
   const features=[],tiles=[];
-  for(const q of qs){
-    const r=await processTile(py,q,bbox,maxPerTile);
+  for(let i=0;i<qs.length;i++){
+    const q=qs[i];
+    const r=await processTile(py,q,bbox,maxPerTile,await metadataFlights[i]);
     features.push(...(r.features||[]));tiles.push(r.tile||{quadkey:q,status:"UNKNOWN"});
   }
   const pool=dedupe(features,10).map(f=>({
