@@ -1,0 +1,66 @@
+# One-shot, exact-parent patch. Commits ONLY to isolated repair branch, then deletes itself.
+# Never triggered on pages-live. No production promotion or deployment.
+name: Earthline isolated NY active Property patch one-shot
+on:
+  push:
+    branches: [repair/ny-elder-swale-20261130]
+    paths:
+      - .github/workflows/earthline-ny-one-shot-patch-20261130.yml
+permissions:
+  contents: write
+jobs:
+  patch-isolated:
+    if: github.ref_name == 'repair/ny-elder-swale-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact baseline guard and authoritative Property patch
+        run: python3 tools/patch-ny-active-property-20261130.py
+      - name: Parse every inline JavaScript block before allowing a commit
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import subprocess
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__();self.script=None;self.inline=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag!='script':return
+                  attrs=dict(attrs)
+                  self.script={'src':attrs.get('src'),'type':attrs.get('type','').lower(),'body':[]}
+              def handle_data(self,data):
+                  if self.script is not None:self.script['body'].append(data)
+              def handle_endtag(self,tag):
+                  if tag!='script' or self.script is None:return
+                  if not self.script['src'] and self.script['type'] in ('','text/javascript','application/javascript','module'):
+                      body=''.join(self.script['body'])
+                      if body.strip():self.inline.append((body,self.script['type']))
+                  self.script=None
+          p=Scripts();p.feed(Path('index.html').read_text(encoding='utf8'))
+          if len(p.inline)<20:raise SystemExit('REFUSE missing inline engine')
+          for i,(code,typ) in enumerate(p.inline):
+              cmd=['node','--check']
+              if typ=='module':cmd.append('--input-type=module')
+              r=subprocess.run(cmd,input=code,text=True,capture_output=True)
+              if r.returncode:raise SystemExit(f'REFUSE inline JavaScript #{i+1}: {r.stderr[:500]}')
+          print('ACTIVE_NY_PROPERTY_INLINE_PARSE_PASS',len(p.inline))
+          PY
+      - name: Record isolated tested change and delete one-shot writer
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = "repair/ny-elder-swale-20261130"
+          git config user.name 'Earthline isolated repair'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm .github/workflows/earthline-ny-one-shot-patch-20261130.yml
+          git add index.html
+          git diff --cached --check
+          git commit -m 'fix(property): enforce approved slope and observed canopy on active prescriber'
+          git push origin HEAD:refs/heads/repair/ny-elder-swale-20261130
