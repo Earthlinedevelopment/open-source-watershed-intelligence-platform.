@@ -4514,7 +4514,7 @@ function earthlineSwaleGeoJSON(){
   const targetM=(M.swaleMeta&&M.swaleMeta.targetSpacingM)||30;
   const minVisibleM=Math.max(20,targetM*0.82);
   for(const s of (M.swales||[])){
-    let segs=(typeof earthlineSplitUsableSegments==="function")?earthlineSplitUsableSegments(s.pts,33):[s.pts];
+    let segs=(typeof earthlineSplitUsableSegments==="function")?earthlineSplitUsableSegments(s.pts,4):[s.pts];
     // BUILD-CHECK-15768: if exclusion clipping removes the corridor, withhold it.
     // Never restore the original unclipped path across a road, structure, or waterway.
     if(!segs||!segs.length)continue;
@@ -4525,7 +4525,7 @@ function earthlineSwaleGeoJSON(){
       // but the map shows only field-legible corridors unless it is the central site candidate.
       if(rawLen<minVisibleM&&!s.isSite)continue;
       const displaySeg=earthlineNaturalContourDisplay(seg);
-      for(const safeDisplay of earthlineFinalSafeSegments15771(displaySeg,33)){
+      for(const safeDisplay of earthlineFinalSafeSegments15771(displaySeg,4)){
         if(!safeDisplay||safeDisplay.length<2)continue;
         features.push({type:"Feature",properties:{id:s.id||"",score:Number(s.score||0),scale:"property"},
           geometry:{type:"LineString",coordinates:safeDisplay.map(p=>earthlineGridToLngLat(p[0],p[1]))}});
@@ -6034,6 +6034,7 @@ function earthlineSafeCell(cx,cy,maxS){
   const i=idx(cx,cy);
   if(!M.inP[i]||M.pond[i])return false;
   if(slopePct(cx,cy)>maxS)return false;
+  if(_canopyData&&canopyAt(cx,cy)>=0.60)return false; // Exclude observed closed forest
   const frozen=!!(M.prescriptionNoBuildRun15843&&M.prescriptionNoBuildRun15843.active&&Number(M.prescriptionNoBuildRun15843.searchGen)===Number(M.searchGen)&&M.noBuildMask&&M.noBuildMask.length===N);
   if(!frozen)earthlineBuildNoBuildMask();
   if(M.noBuildMask&&M.noBuildMask[i])return false;
@@ -6321,6 +6322,7 @@ function earthlineSwaleFromPts(pts,bandIndex,chanThr,isSite,maxS,totalBands){
   const n=Math.max(1,pts.length);
   const canopy=canopySum/n;
   const forested=canopy>0.40;
+  if(_canopyData&&forested)return null; // Dense woods must not become swale proposals
   const avgSlope=slopeSum/n;
   if(avgSlope>maxS)return null;
 
@@ -9626,6 +9628,7 @@ function earthlinePathPointUsable(px,py,maxS){
   const i=idx(gx,gy);
   if(!M.inP[i]||M.pond[i])return false;
   if(slopePct(gx,gy)>maxS)return false;
+  if(_canopyData&&canopyAt(gx,gy)>=0.60)return false; // Do not clip through wooded cells
   if(earthlineNoBuildBuffered(gx,gy))return false;
   const channelThreshold=streamThreshold()*3.2;
   const radius=Math.max(1,Math.ceil(4/Math.max(0.5,M.cellM||1)));
@@ -12279,7 +12282,7 @@ var prescribeSwales;
 (function(){
   "use strict";
   const BUILD="BUILD-CHECK-15786";
-  const TARGET_M=6.096, MIN_M=4.572, MAX_M=7.620;
+  const TARGET_M=7.620, MIN_M=6.096, MAX_M=7.620; // Conservative Property 20–25 ft spacing within approved 15–25 ft
   const TILE_ACRES=360;
   const TARGET_SOURCE="earthline-analysis-target-15761";
   const TARGET_LAYER="earthline-analysis-target-layer-15761";
@@ -12908,7 +12911,7 @@ var prescribeSwales;
      the same scope as the authoritative prescriber and call it directly. */
   async function earthlineBuildCanopyField15791(myGen=M.searchGen){
     _canopyData=null;_impervData=null;_satRgbaData=null;
-    if(!(M.realMode&&M.satCanvas))return true;
+    if(!(M.realMode&&M.satCanvas))return false; // No classification is not proof of open land
     try{
       const small=document.createElement("canvas");small.width=GW;small.height=GH;
       const g=small.getContext("2d",{willReadFrequently:true});
@@ -12945,7 +12948,7 @@ var prescribeSwales;
     }catch(e){
       console.warn("[Earthline] BUILD-CHECK-15791 grid-scale canopy classification skipped",e);
       _canopyData=null;_impervData=null;_satRgbaData=null;
-      return true;
+      return false; // Canopy classification failed; report unavailable
     }
   }
 
@@ -13149,7 +13152,7 @@ var prescribeSwales;
       levelsScored:0,candidatesScored:0,eligibleCrossingCandidates:0,
       selectedSeeds:0,selectedCrossingSeeds:0
     };
-    const thr=streamThreshold(),chanThr=thr*3.2,maxS=33;
+    const thr=streamThreshold(),chanThr=thr*3.2,maxS=isRegionalTile15769?33:4; // Approved 4% Property maximum
     /* EARTHLINE 16321 — lazy exact safety memo. No full-grid precompute. */
     M.earthlineTraceSafeCache16320={
       build:"EARTHLINE 16321",searchGen:M.searchGen,maxS,
@@ -13890,6 +13893,7 @@ var prescribeSwales;
     M.swaleMeta={
       method:isRegionalTile15769?"regional-opportunity-bands-15771":"flow-first-tributary-interception-15836-with-contour-fill",soil:!!_soilData,
       targetSpacingM:targetSpacingM15771,acceptedSpacingM:[minSpacingM15771,maxSpacingM15771],
+      canopyEvidence:(_canopyData&&_canopyData.length===N)?"satellite-classified":"unavailable",
       levelStepM:levelStep,medianTerrainSlope:medSlope,
       spacingMethod:"median nearest-neighbor centerline ground distance, excluding fragments of the same contour band",
       measuredMedianSpacingM:M.spacingStats.medianM,
