@@ -1,0 +1,35 @@
+name: TEMP isolated Elder HTML cache key edit
+on:
+  push:
+    branches: [repair/elder-progress-map-clarity-20261129]
+    paths: [.github/workflows/temp-index-elder-cache-m29.yml]
+permissions:
+  contents: write
+jobs:
+  patch-only:
+    if: github.ref == 'refs/heads/repair/elder-progress-map-clarity-20261129'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: One exact on-branch HTML script cache-key substitution
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('index.html')
+          src=p.read_text()
+          old='earthline-elder-restored-17097.js?v=20261128-retry'
+          new='earthline-elder-restored-17097.js?v=20261129-clarity-progress'
+          assert src.count(old)==1, 'Expected single pinned Elder script in production parent'
+          assert src.count(new)==0, 'Already patched'
+          p.write_text(src.replace(old,new))
+          PY
+          git diff --check
+          git diff --numstat -- index.html
+          git config user.name 'earthline-cache-patch-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- index.html
+          git commit -m 'fix(cache): pin browser to approved Elder presentation repair'
+          git push origin HEAD:refs/heads/repair/elder-progress-map-clarity-20261129
