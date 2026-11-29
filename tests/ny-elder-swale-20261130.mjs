@@ -27,7 +27,7 @@ const noBuild=new Uint8Array(64);noBuild[5*8+2]=1;
 const pond=new Uint8Array(64);pond[4*8+2]=1;
 const M={inP:new Uint8Array(64).fill(1),pond,noBuildMask:noBuild,acc:new Float32Array(64),
   cellM:2,searchGen:7,prescriptionNoBuildRun15843:{active:true,searchGen:7}};
-const context={
+const safetyContext={
  GW:8,GH:8,N:64,M,_canopyData:forestMask,
  idx:(x,y)=>y*8+x,canopyAt:(x,y)=>forestMask[y*8+x]||0,
  slopePct:(x,y)=>x===4&&y===3?6:2,
@@ -37,7 +37,7 @@ const context={
  Math,Number
 };
 const safeFns=runInNewContext(html.slice(indexOfSafe,endOfSafe)+html.slice(indexOfClip,endOfClip)+
-  ';({safe:earthlineSafeCell,clip:earthlinePathPointUsable})',context);
+  ';({safe:earthlineSafeCell,clip:earthlinePathPointUsable})',safetyContext);
 assert.equal(safeFns.safe(2,3,4),true,'open <=4% land remains eligible');
 assert.equal(safeFns.safe(3,3,4),false,'closed forest is ineligible');
 assert.equal(safeFns.safe(4,3,4),false,'>4% cells are ineligible');
