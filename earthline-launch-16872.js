@@ -386,8 +386,16 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
       setTimeout(collapse,0);
     }
   },{passive:true});
+  // Guard against older startup and publication owners reopening the phone panel.
+  // An explicit Search click still keeps the panel open until the user closes it.
+  const root=document.documentElement;
+  const observer=new MutationObserver(()=>{
+    if(phone()&&!manuallyOpened&&root.classList.contains('earthline-panel-open-16188'))collapse();
+  });
+  observer.observe(root,{attributes:true,attributeFilter:['class']});
   const onReady=()=>setTimeout(collapse,100);
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',onReady,{once:true});
   else onReady();
-  window.EARTHLINE_PHONE_MAP_VISIBILITY_20261128={collapse,phone,version:'2026-11-28'};
+  window.addEventListener('pageshow',()=>setTimeout(collapse,0),{passive:true});
+  window.EARTHLINE_PHONE_MAP_VISIBILITY_20261128={collapse,phone,version:'2026-11-29',observer};
 })();
