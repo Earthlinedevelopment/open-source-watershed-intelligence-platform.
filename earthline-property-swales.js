@@ -13,7 +13,7 @@ const LIMITS=Object.freeze({
   minLengthFloorM:12,       // R4: max(12 m, 4 cells), capped at 40 m
   minLengthCellFactor:4,
   minLengthCapM:40,
-  spacingMinM:4.572,        // R5 (15 ft)
+  spacingMinM:7.620,        // R5: conservative 25 ft selection, inside approved 15–25 ft range
   spacingMaxM:7.620,        // R5 (25 ft) target, reported
   builtSetbackM:3.05,       // R6 (10 ft): buildings, roads, driveways, parking, property line
   waterSetbackM:18,         // R7
@@ -23,7 +23,7 @@ const LIMITS=Object.freeze({
   drawdownMarginalHours:72,
   channelAreaM2:300,        // R8: contributing area above which a modelled cell is a wash/channel (approved v1.0.0 value; input.channelAreaM2 overrides for sensitivity testing)
   contourStepM:0.05,
-  gapSamplesAllowed:2,
+  gapSamplesAllowed:0,      // never bridge roads, water, closed canopy, channels, or steep cells
   preferredSlopePct:[3.0,4.0],
   minReliefM:0              // R14 unapproved whole-parcel relief gate disabled by default; require separately validated elevation uncertainty before re-enabling
 });
@@ -143,7 +143,7 @@ function run(input){
   const noChan=dilate(channel,w,h,rc(LIMITS.channelSetbackM));
   // Exclude verified closed-canopy cells when the caller supplies a landcover mask; no relay or new data fetch.
   const canopy=(input.landcover&&input.landcover.length===n)?input.landcover:null;
-  const cellReason=i=>outside[i]?'R9':noLine[i]?'R6':noBuilt[i]?'R6':noWater[i]?'R7':noChan[i]?'R8':(canopy&&canopy[i])?'R15':null;
+  const cellReason=i=>outside[i]?'R9':noLine[i]?'R6':noBuilt[i]?'R6':noWater[i]?'R7':noChan[i]?'R8':(canopy&&canopy[i])?'R15':slope[i]>LIMITS.slopeMaxPct?'R2':null;
   const cov={insideCells:0,slopeOver4Total:0,excluded:{line:0,built:0,water:0,channel:0,slopeOver4:0},buildableCells:0};
   for(let i=0;i<n;i++){if(!inside[i])continue;cov.insideCells++;
     if(noLine[i])cov.excluded.line++;else if(noBuilt[i])cov.excluded.built++;else if(noWater[i])cov.excluded.water++;else if(noChan[i])cov.excluded.channel++;
@@ -180,7 +180,7 @@ function run(input){
     if(Math.max(...zs)-Math.min(...zs)>LIMITS.contourRangeM){rej.R1++;continue;}
     const ss=pts.map(p=>bilinear(slope,w,h,p[0],p[1]));
     const mean=ss.reduce((a,b)=>a+b,0)/ss.length;
-    if(mean>LIMITS.slopeMaxPct){rej.R2++;continue;}
+    if(mean>LIMITS.slopeMaxPct||ss.some(v=>!Number.isFinite(v)||v>LIMITS.slopeMaxPct)){rej.R2++;continue;}
     if(mean<LIMITS.slopeMinPct){rej.R12++;continue;}
     let maxMed=0,sustained=false;
     for(let k=0;k<ss.length;k++){const a=Math.max(0,Math.min(k-2,ss.length-5)),m=median(ss.slice(a,Math.min(ss.length,a+5)));if(m>maxMed)maxMed=m;if(m>LIMITS.slopeMaxPct)sustained=true;}
