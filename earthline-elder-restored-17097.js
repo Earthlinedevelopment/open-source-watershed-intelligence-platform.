@@ -11,6 +11,50 @@
   const state={loaded:false,loading:null,manifest:null,all:[],active:[],lastSummary:null,dynamic:{worker:null,seq:0,pending:new Map(),key:'',result:null,promise:null,error:null,warmPromise:null,warmed:false,tileWarmKey:'',tileWarmPromise:null}};
 
   function map(){try{return window.earthlineMap||(typeof earthlineMap!=='undefined'?earthlineMap:null)}catch(_){return null}}
+
+  /* Map presentation only: no Elder candidate removal or swale geometry/ranking changes. */
+  function declutterPropertyPlantingsM29(){
+    if(String(document.documentElement.dataset.earthlineAnalysisTier||'').toLowerCase()!=='property')return false;
+    const m=map();if(!m||!m.getStyle?.())return false;
+    for(const [id,opacity] of [['earthline-swale-planting-layer-15806',0.30],['earthline-swale-planting-shadow-15806',0.12]]){
+      try{
+        const layer=m.getLayer?.(id);if(!layer)continue;
+        if(layer.type==='circle'){
+          m.setPaintProperty(id,'circle-opacity',opacity);
+          if(id==='earthline-swale-planting-layer-15806')
+            m.setPaintProperty(id,'circle-radius',['interpolate',['linear'],['zoom'],13,0.8,16,1.5,18,2.3,20,3]);
+        }else if(layer.type==='symbol'){
+          m.setLayoutProperty(id,'icon-size',['interpolate',['linear'],['zoom'],13,0.26,16,0.43,18,0.62,20,0.8]);
+          m.setLayoutProperty(id,'icon-allow-overlap',false);
+          m.setLayoutProperty(id,'icon-ignore-placement',false);
+        }
+      }catch(_){ /* Style may be between publications; next Property refresh retries. */ }
+    }
+    return true;
+  }
+  let elderProgressTimerM29=0;
+  function elderProgressM29(status,identity,count){
+    let el=document.getElementById('earthlineElderProgressM29');
+    if(status==='clear'){clearTimeout(elderProgressTimerM29);if(el)el.remove();return;}
+    if(!el){
+      el=document.createElement('div');el.id='earthlineElderProgressM29';
+      el.setAttribute('role','status');el.setAttribute('aria-live','polite');
+      el.style.cssText='position:fixed;top:92px;right:20px;z-index:9999;max-width:min(245px,60vw);box-sizing:border-box;padding:10px 13px;border:1px solid #b9954e;border-radius:9px;background:rgba(9,23,31,.94);color:#f6f7ef;box-shadow:0 3px 16px rgba(0,0,0,.24);font:600 12px/1.5 "Noto Sans",system-ui,sans-serif;pointer-events:none';
+      document.body.appendChild(el);
+    }
+    if(identity)el.dataset.runIdentity=identity;
+    clearTimeout(elderProgressTimerM29);
+    if(status==='pending'){
+      el.textContent='ELDER TREES · Finding trees… Canopy evidence is processing separately from the swales.';
+    }else if(status==='done'){
+      el.textContent='ELDER TREES · '+Number(count||0)+' modeled display points. Evidence is ready; select a tree to inspect.';
+      elderProgressTimerM29=setTimeout(()=>{if(el.isConnected&&el.dataset.runIdentity===identity)el.remove()},9000);
+    }else{
+      el.textContent='ELDER TREES · The canopy search did not complete. Swale analysis remains independent.';
+      elderProgressTimerM29=setTimeout(()=>{if(el.isConnected&&el.dataset.runIdentity===identity)el.remove()},13000);
+    }
+  }
+
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
   function clampConfidence(v){v=Number(v);return Number.isFinite(v)?Math.max(0,Math.min(100,Math.round(v))):null}
   function elderConfidence(p){return clampConfidence(p?.elder_tree_confidence_pct??p?.confidence_pct)}
@@ -258,10 +302,10 @@
             ],
             /* M96: candidates must be legible on satellite imagery; labels never
                imply that an unverified modeled tree is known to be old. */
-            'icon-size':['interpolate',['linear'],['zoom'],6,0.55,10,0.72,14,0.96,17,1.48,20,1.65],
+            'icon-size':['interpolate',['linear'],['zoom'],6,0.45,10,0.56,14,0.72,17,0.95,20,1.15],
             'icon-anchor':'center',
-            'icon-allow-overlap':true,
-            'icon-ignore-placement':true,
+            'icon-allow-overlap':false,
+            'icon-ignore-placement':false,
             /* Evidence is available in the interactive popup; repeated text
                labels obscured Property swales and are deliberately suppressed. */
             'text-field':'',
@@ -297,6 +341,7 @@
         }
         m.triggerRepaint?.();
       }catch(_){}
+      declutterPropertyPlantingsM29();
       return !!m.getLayer?.(LAYER);
     }catch(_){return false}
   }
@@ -401,7 +446,7 @@
   function dynamicKey(b){return Array.isArray(b)?b.map(v=>Number(v).toFixed(6)).join(','):''}
   function dynamicWorker(){
     if(state.dynamic.worker)return state.dynamic.worker;
-    const w=new Worker('earthline-elder-worker-17129.js',{type:'module'});
+    const w=new Worker('earthline-elder-worker-17129.js?v=20261129-metadata-prefetch',{type:'module'});
     w.onmessage=e=>{
       const id=e.data?.id,p=state.dynamic.pending.get(id);
       if(!p)return;
@@ -542,6 +587,7 @@
       if(!state.loaded)void load().catch(()=>{});
       const b=propertyBounds17166();runIdentity=propertyRunIdentity17166(b);
       if(!b||!runIdentity)return null;
+      if(window.EARTHLINE_ELDER_TREE_LAST_17097?.propertyRunIdentity!==runIdentity||window.EARTHLINE_ELDER_TREE_LAST_17097?.state!=='committed')elderProgressM29('pending',runIdentity);
       const pending17389=window.EARTHLINE_ELDER_TREE_LAST_17097||null;
       if(!(pending17389?.state==='property-pending'&&pending17389?.propertyRunIdentity===runIdentity&&pending17389?.visibleAt)){
         publishPropertyProvisional17389(b,runIdentity);
@@ -556,6 +602,7 @@
       }
       if(!dynamic&&elderTierM94()==='property'&&propertyRunIdentity17166(propertyBounds17166())===runIdentity){
         window.EARTHLINE_ELDER_TREE_LAST_17097={state:'failed',error:'no tree-finder result',propertyRunIdentity:runIdentity,featureCount:0,at:new Date().toISOString()};
+        elderProgressM29('failed',runIdentity);
         const g198=document.getElementById('earthlineElderTreesGauge17097');if(g198)g198.textContent='Elder Trees: not available for this run'; /* M198 */
         return null;
       }
@@ -576,16 +623,20 @@
         dynamicError:null,workerTimings:dynamic?.earthline?.worker_timings_ms||null,at:new Date().toISOString()
       };
       refreshSurfaces(); /* M198: refresh after the state is committed so "Finding trees…" clears. */
+      elderProgressM29('done',runIdentity,state.active.length);
       return state.lastSummary;
     }catch(err){
       if(elderTierM94()!=='property'||(runIdentity&&propertyRunIdentity17166(propertyBounds17166())!==runIdentity))return null;
       window.EARTHLINE_ELDER_TREE_LAST_17097={state:'failed',error:String(err&&err.message||err),featureCount:0,at:new Date().toISOString()};
+      elderProgressM29('failed',runIdentity);
       const g198=document.getElementById('earthlineElderTreesGauge17097');if(g198)g198.textContent='Elder Trees: not available for this run'; /* M198: explicit failure state */
       return null;
     }
   }
   async function refresh(){
     if(elderTierM94()==='property')return startProperty17166();
+    /* Regional callbacks can finish after a Property click; never erase the pending Elder progress popup. */
+    if(window.EARTHLINE_ELDER_TREE_LAST_17097?.state!=='property-pending')elderProgressM29('clear');
     const epoch=++regionalRefreshEpochM94;
     try{
       const pending17166=window.EARTHLINE_ELDER_TREE_LAST_17097||null;
@@ -667,6 +718,7 @@
   function beginPropertyElderState17216(){
     const b=propertyBounds17166(),identity=propertyRunIdentity17166(b);
     if(!b||!identity)return null;
+    elderProgressM29('pending',identity);
     if(!publishPropertyProvisional17389(b,identity)){
       state.active=[];state.lastSummary=null;publishMap([]);
       const gauge=document.getElementById('earthlineElderTreesGauge17097');
@@ -701,7 +753,7 @@
     },true);
     document.addEventListener('click',click,false);
     window.addEventListener('hashchange',hash,false);
-    document.addEventListener('earthline:analysis-complete',()=>{wrapCorridor();const d=window.EARTHLINE_DISPLAYED_RUN_16151||window.EARTHLINE_DISPLAYED_RUN_16147||null;const tier=String(d?.tier||d?.mode||document.documentElement.dataset.earthlineAnalysisTier||'').toLowerCase();if(tier==='property')void startProperty17166();else void refresh();},{passive:true});
+    document.addEventListener('earthline:analysis-complete',()=>{wrapCorridor();declutterPropertyPlantingsM29();const d=window.EARTHLINE_DISPLAYED_RUN_16151||window.EARTHLINE_DISPLAYED_RUN_16147||null;const tier=String(d?.tier||d?.mode||document.documentElement.dataset.earthlineAnalysisTier||'').toLowerCase();if(tier==='property')void startProperty17166();else void refresh();},{passive:true});
     prewarmDynamicWorker();
     load().then(()=>{if(window.EARTHLINE_DISPLAYED_RUN_16151||window.EARTHLINE_LAST_LIVE_REGIONAL_RUN_15970)refresh()}).catch(()=>{});
     if(location.hash==='#swales-explained')howParagraph();
