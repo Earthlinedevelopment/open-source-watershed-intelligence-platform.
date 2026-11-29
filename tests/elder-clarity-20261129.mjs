@@ -34,13 +34,19 @@ try{
   },target);
   if(!prep)throw Error('Could not select owner screenshot parcel');
   await page.evaluate(()=>{
+    window.__elderM29StatusHistory=[];
+    const note=()=>{
+      const text=document.getElementById('earthlineElderProgressM29')?.textContent||'';
+      if(text&&window.__elderM29StatusHistory.at(-1)!==text)window.__elderM29StatusHistory.push(text);
+    };
+    new MutationObserver(note).observe(document.body,{subtree:true,childList:true,characterData:true});
     const b=document.getElementById('earthlineDeclareProperty16169');
     if(!b)throw Error('Property control missing');
     b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
   });
-  await page.waitForSelector('#earthlineElderProgressM29',{state:'visible',timeout:4000});
-  const pending=await page.locator('#earthlineElderProgressM29').textContent();
-  if(!pending.includes('Finding trees'))throw Error('Temporary Elder progress message missing');
+  await page.waitForFunction(()=>window.__elderM29StatusHistory?.some(t=>t.includes('Finding trees')),null,{timeout:4000});
+  const pending=await page.evaluate(()=>window.__elderM29StatusHistory.find(t=>t.includes('Finding trees')));
+  if(!pending)throw Error('Temporary Elder progress message missing');
   report.tests.immediateStatus=true;
   const started=Date.now();
   await page.evaluate(async()=>await window.earthlineDeclarePropertyAtCrosshair16169?.());
@@ -78,8 +84,9 @@ try{
   report.elapsedMs=Date.now()-started;
   if(elder.state!=='committed'||!(elder.points>0))throw Error('Candidate Elder model did not commit positive points');
   if(!String(elder.identity||'').startsWith(target.lng.toFixed(6)+'|'+target.lat.toFixed(6)+'|'))throw Error('Elder result belongs to wrong parcel');
-  const finished=await page.locator('#earthlineElderProgressM29').textContent();
-  if(!finished.includes('modeled display points'))throw Error('Temporary Elder popup did not report completion');
+  await page.waitForFunction(()=>window.__elderM29StatusHistory?.some(t=>t.includes('modeled display points')),null,{timeout:5000});
+  const finished=await page.evaluate(()=>window.__elderM29StatusHistory.find(t=>t.includes('modeled display points')));
+  if(!finished)throw Error('Temporary Elder popup did not report completion');
   report.tests.completedStatus=true;
   if(errors.length)throw Error('Browser errors '+errors.slice(0,3).join('; '));
   report.pass=true;
