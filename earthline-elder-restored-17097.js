@@ -635,7 +635,8 @@
   }
   async function refresh(){
     if(elderTierM94()==='property')return startProperty17166();
-    elderProgressM29('clear');
+    /* Regional callbacks can finish after a Property click; never erase the pending Elder progress popup. */
+    if(window.EARTHLINE_ELDER_TREE_LAST_17097?.state!=='property-pending')elderProgressM29('clear');
     const epoch=++regionalRefreshEpochM94;
     try{
       const pending17166=window.EARTHLINE_ELDER_TREE_LAST_17097||null;
