@@ -29,6 +29,7 @@ const M={inP:new Uint8Array(64).fill(1),pond,noBuildMask:noBuild,acc:new Float32
   cellM:2,searchGen:7,prescriptionNoBuildRun15843:{active:true,searchGen:7}};
 const safetyContext={
  GW:8,GH:8,N:64,M,_canopyData:forestMask,
+ earthlinePropertyTierActive16326:()=>true,
  idx:(x,y)=>y*8+x,canopyAt:(x,y)=>forestMask[y*8+x]||0,
  slopePct:(x,y)=>x===4&&y===3?6:2,
  earthlineBuildNoBuildMask:()=>{throw Error('frozen mask unexpectedly rebuilt')},
