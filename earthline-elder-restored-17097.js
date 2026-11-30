@@ -257,8 +257,7 @@
       card.innerHTML='<button type="button" aria-label="Close Elder Tree information" style="position:absolute;right:5px;top:3px;border:0;background:transparent;color:#38505a;font:700 19px/22px system-ui;cursor:pointer;padding:1px 4px">×</button>'+
         '<div style="font:700 11px/1.3 &quot;Noto Sans&quot;,system-ui;color:#183640">'+esc(title)+'</div>'+
         '<div title="Local structural-evidence confidence, not tree age" style="margin-top:5px;font:700 11px/1.3 &quot;Noto Sans&quot;,system-ui;color:#2d7548">'+esc(confidence)+'</div>'+
-        (Number.isFinite(h)?'<div style="margin-top:4px;font:500 10.5px/1.3 &quot;Noto Sans&quot;,system-ui">Canopy: '+esc(h.toFixed(1))+' m</div>':'')+
-        '<div style="margin-top:4px;font:500 10px/1.3 &quot;Noto Sans&quot;,system-ui;color:#50636a">Source: '+esc(p.source_name||'Earthline')+'</div>';
+        (Number.isFinite(h)?'<div style="margin-top:4px;font:500 10.5px/1.3 &quot;Noto Sans&quot;,system-ui">Canopy: '+esc(h.toFixed(1))+' m</div>':'');
       document.body.appendChild(card);
       const position=()=>{
         if(!card.isConnected)return;
