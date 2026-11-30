@@ -238,29 +238,73 @@
   }
   /* 2026-11-30: one Popup body shared by the native Mapbox layer event and
      capture-phase fallback. The overlay can intercept clicks above the map. */
+  /* Elder information is a compact fixed viewport overlay, not a map layer.
+     Portaling the Mapbox popup to document.body prevents bespoke water SVG
+     and swale canvases from painting across the information card. */
+  let earthlineElderVisiblePopup20261130=null;
+  function ensureElderPopupStyle20261130(){
+    if(document.getElementById('earthlineElderPopupStyle20261130'))return;
+    const css=document.createElement('style');
+    css.id='earthlineElderPopupStyle20261130';
+    css.textContent='.earthline-elder-popup-portal-20261130{position:fixed!important;transform:none!important;z-index:2147483647!important;max-width:min(260px,calc(100vw - 24px))!important;pointer-events:auto!important;}' +
+      '.earthline-elder-popup-portal-20261130 .mapboxgl-popup-tip{display:none!important;}' +
+      '.earthline-elder-popup-portal-20261130 .mapboxgl-popup-content{box-sizing:border-box!important;padding:11px 28px 11px 12px!important;background:#fff!important;border:1px solid #c5a45e!important;border-radius:9px!important;box-shadow:0 7px 22px rgba(0,0,0,.28)!important;max-width:260px!important;font-family:"Noto Sans",system-ui,sans-serif!important;}' +
+      '.earthline-elder-popup-portal-20261130 .mapboxgl-popup-close-button{font-size:19px!important;line-height:24px!important;color:#243840!important;padding:0 7px!important;top:2px!important;right:2px!important;}';
+    (document.head||document.documentElement).appendChild(css);
+  }
   function openElderPopup20261130(f,m){
-          const p=f.properties||{},coords=f.geometry?.coordinates||[],verified=isVerified(p),conf=elderConfidence(p);
-          if(!Array.isArray(coords)||coords.length<2||!coords.slice(0,2).every(Number.isFinite))return false;
-          const title=verified?'VERIFIED ELDER TREE':classify(p);
-          const confidence=verified?'Verified external/field evidence':(conf==null?'Confidence not available':'Elder Tree Confidence '+conf+'%');
-          const h=p.height_m==null?NaN:Number(p.height_m);
-          const body='<div style="font:700 13px/1.25 system-ui,sans-serif;color:#17323d">'+esc(title)+'</div>'+
-            '<div style="margin-top:5px;font:800 12px/1.2 system-ui,sans-serif;color:#2f6f46">'+esc(confidence)+'</div>'+
-            (Number.isFinite(h)?'<div style="margin-top:4px;font:600 11px/1.35 system-ui,sans-serif">Canopy height: '+esc(h.toFixed(1))+' m</div>':'')+
-            '<div style="margin-top:4px;font:500 10px/1.35 system-ui,sans-serif;color:#526159">'+esc(p.source_name||'Earthline Elder Tree evidence')+'</div>'+
-            (!verified?'<div style="margin-top:6px;font:500 9.5px/1.35 system-ui,sans-serif;color:#6e766a">Elder Tree Confidence is the tree’s local structural-evidence percentile compared with other detected tree/canopy structures in the same analyzed source area; it is not a probability of age or ancient/veteran status.</div>':'');
-          try{
-            const Popup=window.mapboxgl?.Popup||(typeof mapboxgl!=='undefined'?mapboxgl.Popup:null);
-            if(!Popup)throw new Error('Mapbox Popup constructor unavailable');
-            const popup=new Popup({closeButton:true,closeOnClick:true,offset:8}).setLngLat(coords).setHTML(body).addTo(m);
-            const element=popup.getElement?.();
-            if(element?.style)element.style.zIndex='3000';
-            window.EARTHLINE_ELDER_POPUP_LAST_17097={state:'opened',at:new Date().toISOString()};
-            return true;
-          }catch(err){
-            window.EARTHLINE_ELDER_POPUP_LAST_17097={state:'failed',reason:String(err?.message||err),at:new Date().toISOString()};
-            return false;
-          }
+    const p=f.properties||{},coords=f.geometry?.coordinates||[],verified=isVerified(p),conf=elderConfidence(p);
+    if(!Array.isArray(coords)||coords.length<2||!coords.slice(0,2).every(Number.isFinite))return false;
+    const title=verified?'VERIFIED ELDER TREE':classify(p);
+    const confidence=verified?'Verified external/field evidence':(conf==null?'Confidence unavailable':'Elder Tree Confidence '+conf+'%');
+    const h=p.height_m==null?NaN:Number(p.height_m);
+    const body='<div style="font:700 12px/1.3 &quot;Noto Sans&quot;,system-ui,sans-serif;color:#17323d">'+esc(title)+'</div>'+
+      '<div style="margin-top:4px;font:700 11.5px/1.35 &quot;Noto Sans&quot;,system-ui,sans-serif;color:#2f6f46">'+esc(confidence)+'</div>'+
+      (Number.isFinite(h)?'<div style="margin-top:5px;font:500 11px/1.35 &quot;Noto Sans&quot;,system-ui,sans-serif;color:#33434a">Canopy height: '+esc(h.toFixed(1))+' m</div>':'')+
+      '<div style="margin-top:3px;font:500 10px/1.35 &quot;Noto Sans&quot;,system-ui,sans-serif;color:#526159">Source: '+esc(p.source_name||'Earthline Elder Tree evidence')+'</div>'+
+      (!verified?'<div style="margin-top:6px;font:400 10px/1.4 &quot;Noto Sans&quot;,system-ui,sans-serif;color:#65727a">Confidence ranks local structural evidence; it does not establish tree age.</div>':'');
+    try{
+      const Popup=window.mapboxgl?.Popup||(typeof mapboxgl!=='undefined'?mapboxgl.Popup:null);
+      if(!Popup)throw new Error('Mapbox Popup constructor unavailable');
+      if(earthlineElderVisiblePopup20261130)earthlineElderVisiblePopup20261130.remove?.();
+      const popup=new Popup({closeButton:true,closeOnClick:true,offset:0,maxWidth:'260px'}).setLngLat(coords).setHTML(body).addTo(m);
+      earthlineElderVisiblePopup20261130=popup;
+      const element=popup.getElement?.();
+      if(!element||!document.body)throw new Error('Elder popup element unavailable');
+      ensureElderPopupStyle20261130();
+      element.classList.add('earthline-elder-popup-portal-20261130');
+      document.body.appendChild(element);
+      const position=()=>{
+        if(!element.isConnected)return;
+        const pt=m.project?.(coords), rect=m.getContainer?.()?.getBoundingClientRect?.();
+        if(!pt||!rect||!Number.isFinite(pt.x)||!Number.isFinite(pt.y))return;
+        const vw=Math.max(300,Number(window.innerWidth)||document.documentElement.clientWidth||360);
+        const vh=Math.max(250,Number(window.innerHeight)||document.documentElement.clientHeight||600);
+        const width=Math.min(260,vw-24);
+        const height=element.getBoundingClientRect().height||150;
+        const pinX=rect.left+pt.x,pinY=rect.top+pt.y;
+        const toRight=pinX+width+20<=vw-12;
+        const left=Math.max(12,Math.min(toRight?pinX+16:pinX-width-16,vw-width-12));
+        const top=Math.max(12,Math.min(pinY-18,vh-height-12));
+        element.style.setProperty('left',Math.round(left)+'px','important');
+        element.style.setProperty('top',Math.round(top)+'px','important');
+      };
+      position();
+      m.on?.('move',position);
+      m.on?.('resize',position);
+      window.addEventListener?.('resize',position);
+      popup.on?.('close',()=>{
+        m.off?.('move',position);
+        m.off?.('resize',position);
+        window.removeEventListener?.('resize',position);
+        if(earthlineElderVisiblePopup20261130===popup)earthlineElderVisiblePopup20261130=null;
+      });
+      window.EARTHLINE_ELDER_POPUP_LAST_17097={state:'opened',at:new Date().toISOString()};
+      return true;
+    }catch(err){
+      window.EARTHLINE_ELDER_POPUP_LAST_17097={state:'failed',reason:String(err?.message||err),at:new Date().toISOString()};
+      return false;
+    }
   }
   const elderPopupCaptureMaps20261130=new WeakSet();
   function installElderPopupCapture20261130(m){
