@@ -95,13 +95,57 @@ try {
        }catch(e){records.push({source,sourceLayer,error:String(e).slice(0,130)})}
      }
    }
-   return {layers:layers.map(l=>({id:l.id,source:l.source,sourceLayer:l['source-layer'],filter:l.filter})).slice(0,35),
+   // Check already-loaded vector tile landcover even if no style layer renders it.
+   // querySourceFeatures is local to the existing map; no new paid requests.
+   const direct=[];
+   for(const source of Object.keys(style.sources||{})){
+     for(const sourceLayer of ['landuse_overlay','landuse','landcover']){
+       try{
+         const all=m.querySourceFeatures(source,{sourceLayer})||[];
+         const woods=all.filter(f=>/wood|forest/i.test(String(f.properties?.class||'')+' '+String(f.properties?.type||'')));
+         direct.push({source,sourceLayer,total:all.length,wooded:woods.length,
+           sample:woods.slice(0,3).map(f=>({geometry:f.geometry?.type,properties:f.properties}))});
+       }catch(e){direct.push({source,sourceLayer,error:String(e).slice(0,120)})}
+     }
+   }
+   return {direct,layers:layers.map(l=>({id:l.id,source:l.source,sourceLayer:l['source-layer'],filter:l.filter})).slice(0,35),
      records,styleSourceIds:Object.keys(style.sources||{}),satCanvas:!!(typeof M!=='undefined'&&M.satCanvas),
      mapCanvasReady:!!m?.getCanvas?.(),zoom:m?.getZoom?.()};
  });
  console.log('NY_PROPERTY_BROWSER_WOODED_LAYERS '+JSON.stringify(woodedData).slice(0,13000));
 
  console.log('NY_PROPERTY_BROWSER_MODEL '+JSON.stringify(model).slice(0,12000));
+ const clearance=await page.evaluate(()=>{
+   try{
+     const sw=earthlineSwaleGeoJSON(),tg=earthlineRechargeGeoJSON();
+     const targets=(tg.features||[]).map(f=>f.geometry?.coordinates?.[0]).filter(Array.isArray);
+     const inside=(p,ring)=>{
+       let hit=false;
+       for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+         const a=ring[i],b=ring[j];
+         if((a[1]>p[1])!==(b[1]>p[1]) &&
+            p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+       }return hit;
+     };
+     let inspected=0,overlaps=0;
+     for(const f of sw.features||[]){
+       const cs=f.geometry?.coordinates||[];
+       for(let i=1;i<cs.length;i++){
+         const a=cs[i-1],b=cs[i],length=Math.hypot(
+           (b[0]-a[0])*111320*Math.cos(a[1]*Math.PI/180),(b[1]-a[1])*111320);
+         const steps=Math.max(1,Math.ceil(length/.75));
+         for(let k=0;k<=steps;k++){
+           const t=k/steps,p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+           inspected++;if(targets.some(ring=>inside(p,ring)))overlaps++;
+         }
+       }
+     }
+     return {visibleSwales:sw.features.length,targets:targets.length,inspected,overlaps};
+   }catch(e){return {error:String(e)}}
+ });
+ console.log('NY_PROPERTY_RECHARGE_CLEARANCE '+JSON.stringify(clearance));
+ pass('displayed Property swales avoid orange recharge polygons',
+   !clearance.error&&clearance.targets>0&&clearance.overlaps===0,clearance);
  pass('some verified Property swales survive',model.count>0&&!model.halt,{count:model.count,halt:model.halt});
  pass('accepted Property corridors have mean slope <= 4%',model.over4===0&&model.count>0,{maxSlope:model.maxSlope,violations:model.over4});
  pass('approved 20-25ft density selected',Math.abs(Number(model.targetSpacingM)-7.62)<.01,model.acceptedSpacingM);
