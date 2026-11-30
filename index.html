@@ -4508,6 +4508,51 @@ function earthlinePathLengthM(pts){
   return d*M.cellM;
 }
 
+/* 2026-11-30: render-safe view of accepted Property geometry. This is
+   presentation-only; NEVER edits authoritativeSafeSwales15815 or safety audit.
+   Native Property, verified-safe fallback and textured paths obey the same
+   4% slope, frozen no-build, channel, canopy (where evidenced), and orange
+   recharge-target exclusions. Geometry without valid grid evidence vanishes. */
+function earthlineDisplaySafePropertyFC20261130(fc){
+  const empty={type:"FeatureCollection",features:[]};
+  if(!fc||fc.type!=="FeatureCollection"||!Array.isArray(fc.features))return empty;
+  const safe=[];
+  const audit={build:"2026-11-30",runGen:Number(M&&M.searchGen),sourceCount:fc.features.length,
+    visibleCount:0,scope:"Property display only",rawScienceChanged:false};
+  try{
+    for(const feature of fc.features){
+      const geometry=feature&&feature.geometry||{};
+      const parts=geometry.type==="LineString"?[geometry.coordinates]:
+                  geometry.type==="MultiLineString"?geometry.coordinates:[];
+      for(const coords of parts){
+        if(!Array.isArray(coords)||coords.length<2)continue;
+        const grid=[];
+        let valid=true;
+        for(const pair of coords){
+          if(!Array.isArray(pair)||pair.length<2||
+             !Number.isFinite(Number(pair[0]))||!Number.isFinite(Number(pair[1]))){valid=false;break;}
+          const point=lngLatToGrid(Number(pair[0]),Number(pair[1]));
+          if(!Array.isArray(point)||!point.every(Number.isFinite)){valid=false;break;}
+          grid.push(point);
+        }
+        if(!valid||grid.length<2)continue;
+        for(const segment of earthlineFinalSafeSegments15771(grid,4)){
+          if(segment.length<2)continue;
+          safe.push({type:"Feature",properties:Object.assign({},feature.properties||{},
+            {displayClearance20261130:true}),geometry:{type:"LineString",
+            coordinates:segment.map(p=>earthlineGridToLngLat(p[0],p[1]))}});
+        }
+      }
+    }
+    audit.visibleCount=safe.length;audit.rejectedOrSplit=fc.features.length-safe.length;
+    window.EARTHLINE_PROPERTY_DISPLAY_CLEARANCE_AUDIT_20261130=Object.assign(audit,{ok:true,at:new Date().toISOString()});
+    return {type:"FeatureCollection",features:safe};
+  }catch(e){
+    window.EARTHLINE_PROPERTY_DISPLAY_CLEARANCE_AUDIT_20261130=Object.assign(audit,
+      {ok:false,error:String(e&&e.message||e),at:new Date().toISOString()});
+    return empty;
+  }
+}
 function earthlineSwaleGeoJSON(){
   const features=[];
   const hasManual=Array.isArray(M.manualNoBuild)&&M.manualNoBuild.length>0;
@@ -9628,7 +9673,7 @@ function styleToolButtons(){
    footprints are never smaller than contained visible footprints. */
 function earthlineInsideRechargeTarget20261130(px,py){
   if(!earthlinePropertyTierActive16326()||!Array.isArray(M.rechZones))return false;
-  const cellM=Math.max(0.25,Number(M.cellM)||1),margin=1/cellM;
+  const cellM=Math.max(0.25,Number(M.cellM)||1),margin=5/cellM;
   for(const z of M.rechZones){
     const cx=Number(z&&z.gx),cy=Number(z&&z.gy);
     const rx=Number(z&&z.rx),ry=Number(z&&z.ry);
@@ -33721,7 +33766,7 @@ html.earthline-map-only-16169 #earthlineMapOnlyExit16169{display:flex;align-item
   function gridFromLngLat16177(ll){try{const p=earthlineLngLatToGrid(Number(ll?.[0]),Number(ll?.[1]));return Array.isArray(p)&&p.length>=2&&Number.isFinite(Number(p[0]))&&Number.isFinite(Number(p[1]))?[Number(p[0]),Number(p[1])]:null}catch(_){return null}}
   function polylineStations16177(points,fractions){if(!Array.isArray(points)||points.length<2)return [];const seg=[],cum=[0];let total=0;for(let i=1;i<points.length;i++){const d=Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);seg.push(d);total+=d;cum.push(total)}if(!(total>0))return [];return (fractions||[]).map(fr=>{const target=clamp(Number(fr)||0,0,1)*total;let i=0;while(i<seg.length-1&&cum[i+1]<target)i++;const d=seg[i]||1,t=clamp((target-cum[i])/d,0,1),a=points[i],b=points[i+1],x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,dx=b[0]-a[0],dy=b[1]-a[1],mag=Math.hypot(dx,dy)||1;return {fraction:Number(fr),x,y,nx:-dy/mag,ny:dx/mag}})}
   function orientationForCoords16177(coords){const m=model(),grid=(coords||[]).map(gridFromLngLat16177).filter(Boolean),cellM=Math.max(.01,Number(m&&m.cellM||1)),offsetM=6,offsetCells=clamp(offsetM/cellM,1.5,8),minDeltaM=Math.max(.18,Number(m&&m.orientationMinCrossDropM16177||0)),stations=polylineStations16177(grid,[.12,.25,.38,.5,.62,.75,.88]),samples=[];for(const st of stations){const plus=bilinear(m,st.x+st.nx*offsetCells,st.y+st.ny*offsetCells),minus=bilinear(m,st.x-st.nx*offsetCells,st.y-st.ny*offsetCells),delta=plus-minus;if(Number.isFinite(plus)&&Number.isFinite(minus)&&Number.isFinite(delta))samples.push({fraction:st.fraction,plusM:Number(plus.toFixed(3)),minusM:Number(minus.toFixed(3)),deltaM:Number(delta.toFixed(3)),vote:delta>=minDeltaM?1:(delta<=-minDeltaM?-1:0)})}const strong=samples.filter(x=>x.vote!==0),plusVotes=strong.filter(x=>x.vote===1).length,minusVotes=strong.filter(x=>x.vote===-1).length,dominant=plusVotes===minusVotes?0:(plusVotes>minusVotes?1:-1),dominantVotes=Math.max(plusVotes,minusVotes),consistency=strong.length?dominantVotes/strong.length:0,coverage=stations.length?samples.length/stations.length:0,dominantDeltas=samples.filter(x=>dominant&&Math.sign(x.deltaM)===dominant).map(x=>Math.abs(x.deltaM)),medianDelta=median16177(dominantDeltas),reliable=samples.length>=5&&strong.length>=4&&coverage>=.7&&consistency>=.75&&Number.isFinite(medianDelta)&&medianDelta>=minDeltaM;const status=reliable?'verified':'indeterminate',highSide=reliable?(dominant===1?'plus-normal':'minus-normal'):'unresolved',textureFlip=reliable?(dominant===1?1:0):-1;return {status,textureFlip,highSide,validSamples:samples.length,strongSamples:strong.length,plusVotes,minusVotes,consistency:Number(consistency.toFixed(3)),coverage:Number(coverage.toFixed(3)),medianCrossDropM:Number.isFinite(medianDelta)?Number(medianDelta.toFixed(3)):null,minCrossDropM:Number(minDeltaM.toFixed(3)),offsetM,samples}}
-  function authoritativeFC(){const m=model();if(!m)return EMPTY;const verified=!!(m.propertyResultLock15815&&m.propertyResultLock15815.safetyVerified===true&&m.safetyAudit15806&&m.safetyAudit15806.verified===true);const fc=m.authoritativeSafeSwales15815;return verified&&fc&&fc.type==='FeatureCollection'&&Array.isArray(fc.features)?fc:EMPTY}
+  function authoritativeFC(){const m=model();if(!m)return EMPTY;const verified=!!(m.propertyResultLock15815&&m.propertyResultLock15815.safetyVerified===true&&m.safetyAudit15806&&m.safetyAudit15806.verified===true);const fc=m.authoritativeSafeSwales15815;return verified&&fc&&fc.type==='FeatureCollection'&&Array.isArray(fc.features)?earthlineDisplaySafePropertyFC20261130(fc):EMPTY}
   function mercatorXY(p){const R=6378137,lon=Number(p?.[0])||0,lat=Math.max(-85,Math.min(85,Number(p?.[1])||0))*Math.PI/180;return [R*lon*Math.PI/180,R*Math.log(Math.tan(Math.PI/4+lat/2))]}
   function mercatorLL(p){const R=6378137;return [Number(p?.[0]||0)/R*180/Math.PI,(2*Math.atan(Math.exp(Number(p?.[1]||0)/R))-Math.PI/2)*180/Math.PI]}
   function unit(x,y){const m=Math.hypot(x,y)||1;return [x/m,y/m]}
@@ -33999,7 +34044,7 @@ html.earthline-map-only-16169 #earthlineMapOnlyExit16169{display:flex;align-item
     const currentGen=Number(m.searchGen),publicationGen=Number(publication.searchGen);
     const generationMatches=!(Number.isFinite(currentGen)&&Number.isFinite(publicationGen))||currentGen===publicationGen;
     const verified=!!(publication.committed===true&&publication.safetyVerified===true&&lock.safetyVerified===true&&audit.verified===true&&generationMatches&&fc&&fc.type==='FeatureCollection'&&Array.isArray(fc.features));
-    return verified?fc:SAFE_EMPTY_16221;
+    return verified?earthlineDisplaySafePropertyFC20261130(fc):SAFE_EMPTY_16221;
   }
   function propertySafeDisplayActive16221(){
     const m=model()||{},publication=m.propertyPublication15816||{},lock=m.propertyResultLock15815||{},audit=m.safetyAudit15806||{};
