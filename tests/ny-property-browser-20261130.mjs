@@ -168,7 +168,8 @@ try {
  console.log('NY_PROPERTY_RECHARGE_CLEARANCE '+JSON.stringify(clearance));
  pass('displayed Property swales avoid orange recharge polygons',
    !clearance.error&&clearance.targets>0&&clearance.overlaps===0&&
-   clearance.bySource?.authoritativeSafe?.features>0&&clearance.visualAudit?.ok===true,clearance);
+   clearance.bySource?.authoritativeSafe?.features>0&&
+   clearance.bySource?.texture?.features>0&&clearance.visualAudit?.ok===true,clearance);
  pass('some verified Property swales survive',model.count>0&&!model.halt,{count:model.count,halt:model.halt});
  pass('accepted Property corridors have mean slope <= 4%',model.over4===0&&model.count>0,{maxSlope:model.maxSlope,violations:model.over4});
  pass('approved 20-25ft density selected',Math.abs(Number(model.targetSpacingM)-7.62)<.01,model.acceptedSpacingM);
