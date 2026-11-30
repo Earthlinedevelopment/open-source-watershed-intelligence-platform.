@@ -116,36 +116,59 @@ try {
 
  console.log('NY_PROPERTY_BROWSER_MODEL '+JSON.stringify(model).slice(0,12000));
  const clearance=await page.evaluate(()=>{
-   try{
-     const sw=earthlineSwaleGeoJSON(),tg=earthlineRechargeGeoJSON();
-     const targets=(tg.features||[]).map(f=>f.geometry?.coordinates?.[0]).filter(Array.isArray);
-     const inside=(p,ring)=>{
-       let hit=false;
-       for(let i=0,j=ring.length-1;i<ring.length;j=i++){
-         const a=ring[i],b=ring[j];
-         if((a[1]>p[1])!==(b[1]>p[1]) &&
-            p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
-       }return hit;
-     };
-     let inspected=0,overlaps=0;
-     for(const f of sw.features||[]){
-       const cs=f.geometry?.coordinates||[];
-       for(let i=1;i<cs.length;i++){
-         const a=cs[i-1],b=cs[i],length=Math.hypot(
-           (b[0]-a[0])*111320*Math.cos(a[1]*Math.PI/180),(b[1]-a[1])*111320);
-         const steps=Math.max(1,Math.ceil(length/.75));
-         for(let k=0;k<=steps;k++){
-           const t=k/steps,p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-           inspected++;if(targets.some(ring=>inside(p,ring)))overlaps++;
+  try{
+   const md=(typeof M!=='undefined'&&M)||window.M;
+   const mp=(typeof earthlineMap!=='undefined'&&earthlineMap)||window.earthlineMap;
+   const recharge=earthlineRechargeGeoJSON();
+   const targets=(recharge.features||[]).map(f=>f.geometry?.coordinates?.[0]).filter(Array.isArray);
+   const fromSource=id=>{const src=mp?.getSource?.(id);const data=src?._data||src?._options?.data;
+     return data&&Array.isArray(data.features)?data:{type:'FeatureCollection',features:[]}};
+   const inside=(p,ring)=>{
+     let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+       const a=ring[i],b=ring[j];
+       if((a[1]>p[1])!==(b[1]>p[1])&&
+         p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+     }return hit;
+   };
+   const bySource={};let total=0,overlaps=0;
+   for(const [name,fc] of Object.entries({
+     native:earthlineSwaleGeoJSON(),
+     authoritativeSafe:fromSource('earthline-property-safe-visible-16221'),
+     texture:fromSource('earthline-property-swale-texture-16174')
+   })){
+     let inspected=0,over=0;
+     for(const f of fc.features||[]){
+       const g=f.geometry||{};
+       const parts=g.type==='LineString'?[g.coordinates]:
+         g.type==='MultiLineString'?g.coordinates:
+         g.type==='Polygon'?g.coordinates:
+         g.type==='MultiPolygon'?g.coordinates.flat():[];
+       for(const cs of parts){
+         if(!Array.isArray(cs))continue;
+         for(let i=1;i<cs.length;i++){
+           const a=cs[i-1],b=cs[i];
+           const len=Math.hypot((b[0]-a[0])*111320*Math.cos(a[1]*Math.PI/180),
+             (b[1]-a[1])*111320);
+           const n=Math.max(1,Math.ceil(len/0.75));
+           for(let k=0;k<=n;k++){
+             const t=k/n,p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+             inspected++;if(targets.some(ring=>inside(p,ring)))over++;
+           }
          }
        }
      }
-     return {visibleSwales:sw.features.length,targets:targets.length,inspected,overlaps};
-   }catch(e){return {error:String(e)}}
+     bySource[name]={features:fc.features?.length||0,inspected,overlaps:over};
+     total+=inspected;overlaps+=over;
+   }
+   return {rawAuthoritativeCount:md?.authoritativeSafeSwales15815?.features?.length||0,
+     targets:targets.length,bySource,inspected:total,overlaps,
+     visualAudit:window.EARTHLINE_PROPERTY_DISPLAY_CLEARANCE_AUDIT_20261130||null};
+  }catch(e){return {error:String(e)}}
  });
  console.log('NY_PROPERTY_RECHARGE_CLEARANCE '+JSON.stringify(clearance));
  pass('displayed Property swales avoid orange recharge polygons',
-   !clearance.error&&clearance.targets>0&&clearance.overlaps===0,clearance);
+   !clearance.error&&clearance.targets>0&&clearance.overlaps===0&&
+   clearance.bySource?.authoritativeSafe?.features>0&&clearance.visualAudit?.ok===true,clearance);
  pass('some verified Property swales survive',model.count>0&&!model.halt,{count:model.count,halt:model.halt});
  pass('accepted Property corridors have mean slope <= 4%',model.over4===0&&model.count>0,{maxSlope:model.maxSlope,violations:model.over4});
  pass('approved 20-25ft density selected',Math.abs(Number(model.targetSpacingM)-7.62)<.01,model.acceptedSpacingM);
