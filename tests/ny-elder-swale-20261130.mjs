@@ -18,7 +18,7 @@ assert.doesNotMatch(html,/earthline-property-swales\.js[?"' ]/,'dead pure-functi
 
 const indexOfSafe=html.indexOf('function earthlineSafeCell(cx,cy,maxS){');
 const endOfSafe=html.indexOf('function earthlineSafeCellCached16320',indexOfSafe);
-const indexOfClip=html.indexOf('function earthlinePathPointUsable(px,py,maxS){');
+const indexOfClip=html.indexOf('function earthlineInsideRechargeTarget20261130(px,py){');
 const endOfClip=html.indexOf('function drawRegionalPriority',indexOfClip);
 assert.ok(indexOfSafe>=0&&endOfSafe>indexOfSafe&&indexOfClip>=0&&endOfClip>indexOfClip);
 const forestMask=new Float32Array(64);
