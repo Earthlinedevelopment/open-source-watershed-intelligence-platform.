@@ -279,6 +279,8 @@
         card.style.visibility='visible';
       };
       let removed=false;
+      const closeWhenLeavingCard=ev=>{if(!card.contains(ev.target))remove();};
+      const closeWhenPageHidden=()=>{if(document.hidden)remove();};
       const remove=()=>{
         if(removed)return;
         removed=true;
@@ -286,6 +288,12 @@
         m.off?.('movestart',remove);
         m.off?.('resize',position);
         window.removeEventListener?.('resize',position);
+        window.removeEventListener?.('hashchange',remove);
+        window.removeEventListener?.('popstate',remove);
+        window.removeEventListener?.('pagehide',remove);
+        document.removeEventListener('pointerdown',closeWhenLeavingCard,true);
+        document.removeEventListener('click',closeWhenLeavingCard,true);
+        document.removeEventListener('visibilitychange',closeWhenPageHidden);
         card.remove();
         if(earthlineElderVisiblePopup20261130?.remove===remove)earthlineElderVisiblePopup20261130=null;
       };
@@ -296,6 +304,12 @@
       m.on?.('movestart',remove);
       m.on?.('resize',position);
       window.addEventListener?.('resize',position);
+      window.addEventListener?.('hashchange',remove);
+      window.addEventListener?.('popstate',remove);
+      window.addEventListener?.('pagehide',remove);
+      document.addEventListener('pointerdown',closeWhenLeavingCard,true);
+      document.addEventListener('click',closeWhenLeavingCard,true);
+      document.addEventListener('visibilitychange',closeWhenPageHidden);
       window.EARTHLINE_ELDER_POPUP_LAST_17097={state:'opened',at:new Date().toISOString()};
       return true;
     }catch(err){
