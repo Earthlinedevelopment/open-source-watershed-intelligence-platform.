@@ -284,6 +284,7 @@
         if(removed)return;
         removed=true;
         m.off?.('move',position);
+        m.off?.('movestart',remove);
         m.off?.('resize',position);
         window.removeEventListener?.('resize',position);
         card.remove();
@@ -293,6 +294,7 @@
       card.querySelector('button')?.addEventListener('click',ev=>{ev.stopPropagation();remove()});
       position();
       m.on?.('move',position);
+      m.on?.('movestart',remove);
       m.on?.('resize',position);
       window.addEventListener?.('resize',position);
       window.EARTHLINE_ELDER_POPUP_LAST_17097={state:'opened',at:new Date().toISOString()};
