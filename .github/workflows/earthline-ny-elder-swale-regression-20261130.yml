@@ -1,0 +1,29 @@
+name: Earthline NY Elder popup and Property swale safety regression
+on:
+  push:
+    branches: [repair/ny-elder-swale-20261130]
+  pull_request:
+    branches: [pages-live]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ny-property-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Parse Elder/Property engine and regression test
+        run: |
+          node --check earthline-elder-restored-17097.js
+          node --check earthline-property-swales.js
+          node --check tests/ny-elder-swale-20261130.mjs
+      - name: Verify overlay popup and conservative no-build corridor safety
+        run: node tests/ny-elder-swale-20261130.mjs
+      - name: Verify Property target clearance and gauge regression
+        run: node tests/property-recharge-target-clearance-20261130.mjs

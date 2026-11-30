@@ -236,6 +236,66 @@
       const img=elderPinImage(color);if(img)m.addImage(name,img,{pixelRatio:2});
     }
   }
+  /* 2026-11-30: one Popup body shared by the native Mapbox layer event and
+     capture-phase fallback. The overlay can intercept clicks above the map. */
+  function openElderPopup20261130(f,m){
+          const p=f.properties||{},coords=f.geometry?.coordinates||[],verified=isVerified(p),conf=elderConfidence(p);
+          if(!Array.isArray(coords)||coords.length<2||!coords.slice(0,2).every(Number.isFinite))return false;
+          const title=verified?'VERIFIED ELDER TREE':classify(p);
+          const confidence=verified?'Verified external/field evidence':(conf==null?'Confidence not available':'Elder Tree Confidence '+conf+'%');
+          const h=p.height_m==null?NaN:Number(p.height_m);
+          const body='<div style="font:700 13px/1.25 system-ui,sans-serif;color:#17323d">'+esc(title)+'</div>'+
+            '<div style="margin-top:5px;font:800 12px/1.2 system-ui,sans-serif;color:#2f6f46">'+esc(confidence)+'</div>'+
+            (Number.isFinite(h)?'<div style="margin-top:4px;font:600 11px/1.35 system-ui,sans-serif">Canopy height: '+esc(h.toFixed(1))+' m</div>':'')+
+            '<div style="margin-top:4px;font:500 10px/1.35 system-ui,sans-serif;color:#526159">'+esc(p.source_name||'Earthline Elder Tree evidence')+'</div>'+
+            (!verified?'<div style="margin-top:6px;font:500 9.5px/1.35 system-ui,sans-serif;color:#6e766a">Elder Tree Confidence is the tree’s local structural-evidence percentile compared with other detected tree/canopy structures in the same analyzed source area; it is not a probability of age or ancient/veteran status.</div>':'');
+          try{
+            const Popup=window.mapboxgl?.Popup||(typeof mapboxgl!=='undefined'?mapboxgl.Popup:null);
+            if(!Popup)throw new Error('Mapbox Popup constructor unavailable');
+            const popup=new Popup({closeButton:true,closeOnClick:true,offset:8}).setLngLat(coords).setHTML(body).addTo(m);
+            const element=popup.getElement?.();
+            if(element?.style)element.style.zIndex='3000';
+            window.EARTHLINE_ELDER_POPUP_LAST_17097={state:'opened',at:new Date().toISOString()};
+            return true;
+          }catch(err){
+            window.EARTHLINE_ELDER_POPUP_LAST_17097={state:'failed',reason:String(err?.message||err),at:new Date().toISOString()};
+            return false;
+          }
+  }
+  const elderPopupCaptureMaps20261130=new WeakSet();
+  function installElderPopupCapture20261130(m){
+    if(!m||elderPopupCaptureMaps20261130.has(m))return false;
+    if(typeof m.getContainer!=='function'||typeof m.project!=='function')return false;
+    const container=m.getContainer();
+    if(!container?.getBoundingClientRect)return false;
+    document.addEventListener('click',ev=>{
+      if(map()!==m||!m.getLayer?.(LAYER)||!state.active?.length)return;
+      if(!Number.isFinite(ev?.clientX)||!Number.isFinite(ev?.clientY))return;
+      if(ev.target?.closest?.('button,a,input,textarea,select,[role="button"],.mapboxgl-ctrl,.mapboxgl-popup'))return;
+      const rect=container.getBoundingClientRect();
+      const x=ev.clientX-rect.left,y=ev.clientY-rect.top;
+      if(x<0||y<0||x>rect.width||y>rect.height)return;
+      // Only actual visible Elder centers qualify. Never intercept general map clicks.
+      const zoom=Number(m.getZoom?.()??16);
+      const hitRadius=Math.min(23,Math.max(12,12+(zoom-10)*1.3));
+      let nearest=null,best=hitRadius*hitRadius;
+      for(const feature of state.active){
+        const coordinates=feature?.geometry?.coordinates;
+        if(!Array.isArray(coordinates)||coordinates.length<2)continue;
+        let px;
+        try{px=m.project(coordinates)}catch(_){continue}
+        if(!Number.isFinite(px?.x)||!Number.isFinite(px?.y))continue;
+        const d=(x-px.x)*(x-px.x)+(y-px.y)*(y-px.y);
+        if(d<=best){nearest=feature;best=d}
+      }
+      if(nearest&&openElderPopup20261130(nearest,m)){
+        ev.preventDefault?.();
+        ev.stopImmediatePropagation?.();
+      }
+    },true);
+    elderPopupCaptureMaps20261130.add(m);
+    return true;
+  }
   function publishMap(features){
     const m=map();if(!m||!m.getStyle?.())return false;
     const fc={type:'FeatureCollection',features};
@@ -276,19 +336,7 @@
             'text-halo-width':2.2
           }
         });
-        m.on('click',LAYER,e=>{
-          const f=e?.features?.[0];if(!f)return;
-          const p=f.properties||{},coords=f.geometry?.coordinates||[],verified=isVerified(p),conf=elderConfidence(p);
-          const title=verified?'VERIFIED ELDER TREE':classify(p);
-          const confidence=verified?'Verified external/field evidence':(conf==null?'Confidence not available':'Elder Tree Confidence '+conf+'%');
-          const h=Number(p.height_m);
-          const body='<div style="font:700 13px/1.25 system-ui,sans-serif;color:#17323d">'+esc(title)+'</div>'+
-            '<div style="margin-top:5px;font:800 12px/1.2 system-ui,sans-serif;color:#2f6f46">'+esc(confidence)+'</div>'+
-            (Number.isFinite(h)?'<div style="margin-top:4px;font:600 11px/1.35 system-ui,sans-serif">Canopy height: '+esc(h.toFixed(1))+' m</div>':'')+
-            '<div style="margin-top:4px;font:500 10px/1.35 system-ui,sans-serif;color:#526159">'+esc(p.source_name||'Earthline Elder Tree evidence')+'</div>'+
-            (!verified?'<div style="margin-top:6px;font:500 9.5px/1.35 system-ui,sans-serif;color:#6e766a">Elder Tree Confidence is the tree’s local structural-evidence percentile compared with other detected tree/canopy structures in the same analyzed source area; it is not a probability of age or ancient/veteran status.</div>':'');
-          try{new mapboxgl.Popup({closeButton:true,closeOnClick:true,offset:8}).setLngLat(coords).setHTML(body).addTo(m)}catch(_){}
-        });
+        m.on('click',LAYER,e=>{const f=e?.features?.[0];if(f)openElderPopup20261130(f,m);});
       }
       try{
         if(m.getLayer?.(LAYER)){
@@ -297,6 +345,7 @@
         }
         m.triggerRepaint?.();
       }catch(_){}
+      installElderPopupCapture20261130(m);
       return !!m.getLayer?.(LAYER);
     }catch(_){return false}
   }

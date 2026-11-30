@@ -1,0 +1,40 @@
+name: Earthline NY Property swale owner source audit
+on:
+  push:
+    branches: [repair/ny-elder-swale-20261130]
+  pull_request:
+    branches: [pages-live]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Trace actual Property swale owner and canopy handoff (read-only)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('index.html')
+          lines=p.read_text(encoding='utf-8').splitlines()
+          needles=[
+            'EarthlinePropertySwales','landcover','canopyMask','forestMask',
+            'earthline-property-swales.js','gapSamplesAllowed',
+            'earthlineLockPropertyResult15815','earthlineFinalSafeSegments15771',
+            'earthlinePropertySwale','forestPenalty','canopyPenalty'
+          ]
+          print('EARTHLINE_NY_SOURCE_AUDIT pages-live HTML lines',len(lines))
+          for needle in needles:
+              hits=[i for i,line in enumerate(lines) if needle.lower() in line.lower()]
+              print('PATTERN',needle,'HITS',len(hits))
+              for ix in hits[:6]:
+                  for j in range(max(0,ix-3),min(len(lines),ix+5)):
+                      line=lines[j].strip()
+                      print('SOURCE',j+1,line[:520])
+                  print('---')
+          PY

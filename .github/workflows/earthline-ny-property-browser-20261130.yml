@@ -1,0 +1,39 @@
+name: Earthline pinned NY 20-acre Property and Elder popup browser acceptance
+on:
+  push:
+    branches: [repair/ny-elder-swale-20261130]
+    paths:
+      - index.html
+      - earthline-elder-restored-17097.js
+      - tests/ny-property-browser-20261130.mjs
+      - .github/workflows/earthline-ny-property-browser-20261130.yml
+  pull_request:
+    branches: [pages-live]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  new-york-property:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Parse pinned NY browser acceptance test
+        run: node --check tests/ny-property-browser-20261130.mjs
+      - name: Install Chrome for real NY Property map and popup
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Run exact pinned-source New York 20-acre Property workflow
+        run: node tests/ny-property-browser-20261130.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: earthline-ny-property-browser-20261130
+          path: artifacts/ny-property-20261130/
+          retention-days: 14
