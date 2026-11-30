@@ -12,6 +12,12 @@ assert.equal(f(50,50),true,'center must be excluded');
 assert.equal(f(60,50),true,'ellipse boundary must be excluded');
 assert.equal(f(50,55),true,'minor-axis boundary must be excluded');
 assert.equal(f(70,70),false,'open ground not excluded by target');
+// Sample a line across an entire target and verify the buffered center is vetoed.
+const crossing=[];for(let x=35;x<=65;x+=0.25)crossing.push([x,50]);
+const rejected=crossing.filter(p=>f(...p));
+assert.ok(rejected.length>80,'crossing corridor center and buffer must be rejected');
+assert.equal(f(35,50),false,'unaffected outer segment must remain eligible');
+assert.equal(f(65,50),false,'opposite outer segment must remain eligible');
 ctx.M.rechZones=[{gx:50,gy:50,rx:10,ry:5,a:Math.PI/2}];
 assert.equal(f(50,59),true,'rotated major axis excluded');
 assert.equal(f(59,50),false,'rotated minor axis not over-excluded');
