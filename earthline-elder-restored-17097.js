@@ -238,67 +238,63 @@
   }
   /* 2026-11-30: one Popup body shared by the native Mapbox layer event and
      capture-phase fallback. The overlay can intercept clicks above the map. */
-  /* Elder information is a compact fixed viewport overlay, not a map layer.
-     Portaling the Mapbox popup to document.body prevents bespoke water SVG
-     and swale canvases from painting across the information card. */
+  /* Fixed, viewport-clamped Elder information card. Mapbox's own popup
+     transform was placing the last card past the right edge of the screen. */
   let earthlineElderVisiblePopup20261130=null;
-  function ensureElderPopupStyle20261130(){
-    if(document.getElementById('earthlineElderPopupStyle20261130'))return;
-    const css=document.createElement('style');
-    css.id='earthlineElderPopupStyle20261130';
-    css.textContent='.earthline-elder-popup-portal-20261130{position:fixed!important;transform:none!important;z-index:2147483647!important;max-width:min(260px,calc(100vw - 24px))!important;pointer-events:auto!important;}' +
-      '.earthline-elder-popup-portal-20261130 .mapboxgl-popup-tip{display:none!important;}' +
-      '.earthline-elder-popup-portal-20261130 .mapboxgl-popup-content{box-sizing:border-box!important;padding:11px 28px 11px 12px!important;background:#fff!important;border:1px solid #c5a45e!important;border-radius:9px!important;box-shadow:0 7px 22px rgba(0,0,0,.28)!important;max-width:260px!important;font-family:"Noto Sans",system-ui,sans-serif!important;}' +
-      '.earthline-elder-popup-portal-20261130 .mapboxgl-popup-close-button{font-size:19px!important;line-height:24px!important;color:#243840!important;padding:0 7px!important;top:2px!important;right:2px!important;}';
-    (document.head||document.documentElement).appendChild(css);
-  }
   function openElderPopup20261130(f,m){
     const p=f.properties||{},coords=f.geometry?.coordinates||[],verified=isVerified(p),conf=elderConfidence(p);
     if(!Array.isArray(coords)||coords.length<2||!coords.slice(0,2).every(Number.isFinite))return false;
     const title=verified?'VERIFIED ELDER TREE':classify(p);
-    const confidence=verified?'Verified external/field evidence':(conf==null?'Confidence unavailable':'Elder Tree Confidence '+conf+'%');
+    const confidence=verified?'Verified evidence':(conf==null?'Confidence unavailable':'Confidence '+conf+'%');
     const h=p.height_m==null?NaN:Number(p.height_m);
-    const body='<div style="font:700 12px/1.3 &quot;Noto Sans&quot;,system-ui,sans-serif;color:#17323d">'+esc(title)+'</div>'+
-      '<div style="margin-top:4px;font:700 11.5px/1.35 &quot;Noto Sans&quot;,system-ui,sans-serif;color:#2f6f46">'+esc(confidence)+'</div>'+
-      (Number.isFinite(h)?'<div style="margin-top:5px;font:500 11px/1.35 &quot;Noto Sans&quot;,system-ui,sans-serif;color:#33434a">Canopy height: '+esc(h.toFixed(1))+' m</div>':'')+
-      '<div style="margin-top:3px;font:500 10px/1.35 &quot;Noto Sans&quot;,system-ui,sans-serif;color:#526159">Source: '+esc(p.source_name||'Earthline Elder Tree evidence')+'</div>'+
-      (!verified?'<div style="margin-top:6px;font:400 10px/1.4 &quot;Noto Sans&quot;,system-ui,sans-serif;color:#65727a">Confidence ranks local structural evidence; it does not establish tree age.</div>':'');
     try{
-      const Popup=window.mapboxgl?.Popup||(typeof mapboxgl!=='undefined'?mapboxgl.Popup:null);
-      if(!Popup)throw new Error('Mapbox Popup constructor unavailable');
-      if(earthlineElderVisiblePopup20261130)earthlineElderVisiblePopup20261130.remove?.();
-      const popup=new Popup({closeButton:true,closeOnClick:true,offset:0,maxWidth:'260px'}).setLngLat(coords).setHTML(body).addTo(m);
-      earthlineElderVisiblePopup20261130=popup;
-      const element=popup.getElement?.();
-      if(!element||!document.body)throw new Error('Elder popup element unavailable');
-      ensureElderPopupStyle20261130();
-      element.classList.add('earthline-elder-popup-portal-20261130');
-      document.body.appendChild(element);
+      earthlineElderVisiblePopup20261130?.remove?.();
+      const card=document.createElement('div');
+      card.className='earthline-elder-info-20261130';
+      card.setAttribute('role','dialog');
+      card.setAttribute('aria-label','Elder Tree information');
+      card.style.cssText='position:fixed!important;z-index:2147483647!important;left:0;top:0;transform:none!important;box-sizing:border-box;width:232px;max-width:calc(100vw - 16px);padding:10px 27px 10px 11px;background:#fff;color:#263c43;border:1px solid #bfa66a;border-radius:8px;box-shadow:0 7px 24px rgba(0,0,0,.33);font-family:"Noto Sans",system-ui,sans-serif;overflow-wrap:anywhere;pointer-events:auto;visibility:hidden';
+      card.innerHTML='<button type="button" aria-label="Close Elder Tree information" style="position:absolute;right:5px;top:3px;border:0;background:transparent;color:#38505a;font:700 19px/22px system-ui;cursor:pointer;padding:1px 4px">×</button>'+
+        '<div style="font:700 11px/1.3 &quot;Noto Sans&quot;,system-ui;color:#183640">'+esc(title)+'</div>'+
+        '<div title="Local structural-evidence confidence, not tree age" style="margin-top:5px;font:700 11px/1.3 &quot;Noto Sans&quot;,system-ui;color:#2d7548">'+esc(confidence)+'</div>'+
+        (Number.isFinite(h)?'<div style="margin-top:4px;font:500 10.5px/1.3 &quot;Noto Sans&quot;,system-ui">Canopy: '+esc(h.toFixed(1))+' m</div>':'')+
+        '<div style="margin-top:4px;font:500 10px/1.3 &quot;Noto Sans&quot;,system-ui;color:#50636a">Source: '+esc(p.source_name||'Earthline')+'</div>';
+      document.body.appendChild(card);
       const position=()=>{
-        if(!element.isConnected)return;
-        const pt=m.project?.(coords), rect=m.getContainer?.()?.getBoundingClientRect?.();
+        if(!card.isConnected)return;
+        const pt=m.project?.(coords),rect=m.getContainer?.()?.getBoundingClientRect?.();
         if(!pt||!rect||!Number.isFinite(pt.x)||!Number.isFinite(pt.y))return;
-        const vw=Math.max(300,Number(window.innerWidth)||document.documentElement.clientWidth||360);
-        const vh=Math.max(250,Number(window.innerHeight)||document.documentElement.clientHeight||600);
-        const width=Math.min(260,vw-24);
-        const height=element.getBoundingClientRect().height||150;
-        const pinX=rect.left+pt.x,pinY=rect.top+pt.y;
-        const toRight=pinX+width+20<=vw-12;
-        const left=Math.max(12,Math.min(toRight?pinX+16:pinX-width-16,vw-width-12));
-        const top=Math.max(12,Math.min(pinY-18,vh-height-12));
-        element.style.setProperty('left',Math.round(left)+'px','important');
-        element.style.setProperty('top',Math.round(top)+'px','important');
+        const vw=window.innerWidth||document.documentElement.clientWidth||360;
+        const vh=window.innerHeight||document.documentElement.clientHeight||600;
+        const w=card.getBoundingClientRect().width||Math.min(232,vw-16);
+        const h=card.getBoundingClientRect().height||115;
+        const x=rect.left+pt.x,y=rect.top+pt.y;
+        const minX=Math.max(8,rect.left+8);
+        const maxX=Math.min(vw-8,rect.right-8)-w;
+        const left=maxX>=minX
+          ?Math.max(minX,Math.min(x+14+w<=maxX+w?x+14:x-w-14,maxX))
+          :Math.max(8,Math.min(x-w-14,vw-w-8));
+        const top=Math.max(8,Math.min(y-15,vh-h-8));
+        card.style.left=Math.round(left)+'px';
+        card.style.top=Math.round(top)+'px';
+        card.style.visibility='visible';
       };
+      let removed=false;
+      const remove=()=>{
+        if(removed)return;
+        removed=true;
+        m.off?.('move',position);
+        m.off?.('resize',position);
+        window.removeEventListener?.('resize',position);
+        card.remove();
+        if(earthlineElderVisiblePopup20261130?.remove===remove)earthlineElderVisiblePopup20261130=null;
+      };
+      earthlineElderVisiblePopup20261130={remove};
+      card.querySelector('button')?.addEventListener('click',ev=>{ev.stopPropagation();remove()});
       position();
       m.on?.('move',position);
       m.on?.('resize',position);
       window.addEventListener?.('resize',position);
-      popup.on?.('close',()=>{
-        m.off?.('move',position);
-        m.off?.('resize',position);
-        window.removeEventListener?.('resize',position);
-        if(earthlineElderVisiblePopup20261130===popup)earthlineElderVisiblePopup20261130=null;
-      });
       window.EARTHLINE_ELDER_POPUP_LAST_17097={state:'opened',at:new Date().toISOString()};
       return true;
     }catch(err){
@@ -315,7 +311,7 @@
     document.addEventListener('click',ev=>{
       if(map()!==m||!m.getLayer?.(LAYER)||!state.active?.length)return;
       if(!Number.isFinite(ev?.clientX)||!Number.isFinite(ev?.clientY))return;
-      if(ev.target?.closest?.('button,a,input,textarea,select,[role="button"],.mapboxgl-ctrl,.mapboxgl-popup'))return;
+      if(ev.target?.closest?.('button,a,input,textarea,select,[role="button"],.mapboxgl-ctrl,.mapboxgl-popup,.earthline-elder-info-20261130'))return;
       const rect=container.getBoundingClientRect();
       const x=ev.clientX-rect.left,y=ev.clientY-rect.top;
       if(x<0||y<0||x>rect.width||y>rect.height)return;
