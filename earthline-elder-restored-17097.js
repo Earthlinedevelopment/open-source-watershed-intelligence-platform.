@@ -280,6 +280,8 @@
         card.style.visibility='visible';
       };
       let removed=false;
+      // Bubble-phase only: never intercept Search, Regional analysis or map pointer input.
+      const closeOutside=ev=>{if(!card.contains(ev.target))remove();};
       const remove=()=>{
         if(removed)return;
         removed=true;
@@ -287,6 +289,10 @@
         m.off?.('movestart',remove);
         m.off?.('resize',position);
         window.removeEventListener?.('resize',position);
+        window.removeEventListener('hashchange',remove);
+        window.removeEventListener('popstate',remove);
+        window.removeEventListener('pagehide',remove);
+        document.removeEventListener('click',closeOutside,false);
         card.remove();
         if(earthlineElderVisiblePopup20261130?.remove===remove)earthlineElderVisiblePopup20261130=null;
       };
@@ -297,6 +303,11 @@
       m.on?.('movestart',remove);
       m.on?.('resize',position);
       window.addEventListener?.('resize',position);
+      window.addEventListener('hashchange',remove);
+      window.addEventListener('popstate',remove);
+      window.addEventListener('pagehide',remove);
+      // Delay registration so the click opening this popup does not instantly close it.
+      setTimeout(()=>{if(!removed)document.addEventListener('click',closeOutside,false);},0);
       window.EARTHLINE_ELDER_POPUP_LAST_17097={state:'opened',at:new Date().toISOString()};
       return true;
     }catch(err){
