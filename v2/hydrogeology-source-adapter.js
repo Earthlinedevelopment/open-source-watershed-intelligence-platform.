@@ -63,12 +63,12 @@ export function validateHydrogeologicRegionProperties(properties = {}) {
 }
 
 export function classifyHydrogeologicRegion(properties = {}) {
-  const rawType = stringValue(
-    properties?.[EARTHLINE_V2_HYDROGEOLOGY.schema.type]
-  ).toUpperCase();
-
-  if (rawType === 'PA') return 'principal_aquifer';
-  if (rawType === 'SHR') return 'secondary_hydrogeologic_region';
+  // Fail closed: HR_Type alone cannot establish a defensible aquifer label.
+  // A malformed USGS record remains generic hydrogeologic context.
+  const validation = validateHydrogeologicRegionProperties(properties);
+  if (!validation.valid) return 'hydrogeologic_region';
+  if (validation.rawType === 'PA') return 'principal_aquifer';
+  if (validation.rawType === 'SHR') return 'secondary_hydrogeologic_region';
   return 'hydrogeologic_region';
 }
 
