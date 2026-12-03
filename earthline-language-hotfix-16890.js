@@ -10,6 +10,7 @@ const OPTIONS=[
 function ensureLanguageOptions(){
   const sel=document.getElementById('earthlineLanguage16488');
   if(!sel)return;
+  const box=document.getElementById('earthlineLanguageWrap16488');if(box)box.style.setProperty('display','none','important');
   const current=Array.from(sel.options||[]).map(o=>({value:String(o.value||''),label:String(o.textContent||'')}));
   const same=current.length===OPTIONS.length&&current.every((o,i)=>o.value===OPTIONS[i].value&&o.label===OPTIONS[i].label);
   if(!same){
