@@ -73,6 +73,30 @@ try{
   });
   assert(geocoder.available&&geocoder.city?.name==='Haverhill','runtime geocoder did not return verified Haverhill');
   assert(geocoder.property?.name==='Main Street','runtime geocoder did not verify property address');
+  // End-to-end user action: real click on the approved Search Orb.
+  await input.fill('Haverhill, Massachusetts');
+  await page.locator('#searchOrb').click();
+  await page.waitForFunction(()=>String(document.getElementById('locName')?.textContent||'').includes('Haverhill'),null,{timeout:30000});
+  await page.waitForTimeout(950);
+  const cityUi=await page.evaluate(()=>{
+    const m=(typeof earthlineMap!=='undefined'?earthlineMap:window.earthlineMap);
+    const c=m?.getCenter?.();
+    return {name:document.getElementById('locName')?.textContent||'',sub:document.getElementById('locSub')?.textContent||'',center:c?{lat:c.lat,lng:c.lng}:null};
+  });
+  assert(cityUi.center&&Math.abs(cityUi.center.lat-42.78)<0.25&&Math.abs(cityUi.center.lng+71.078)<0.25,
+    'Search Orb did not center the map on Haverhill: '+JSON.stringify(cityUi));
+  await input.fill('123 Main St, Haverhill, MA');
+  await page.locator('#searchOrb').click();
+  await page.waitForFunction(()=>String(document.getElementById('locName')?.textContent||'').includes('Main Street'),null,{timeout:30000});
+  await page.waitForTimeout(950);
+  const propertyUi=await page.evaluate(()=>{
+    const m=(typeof earthlineMap!=='undefined'?earthlineMap:window.earthlineMap);
+    const c=m?.getCenter?.();
+    return {name:document.getElementById('locName')?.textContent||'',sub:document.getElementById('locSub')?.textContent||'',center:c?{lat:c.lat,lng:c.lng}:null};
+  });
+  assert(propertyUi.center&&Math.abs(propertyUi.center.lat-42.78)<0.25&&Math.abs(propertyUi.center.lng+71.078)<0.25,
+    'Property Search Orb did not center on verified Haverhill address: '+JSON.stringify(propertyUi));
+  console.log('V2 Haverhill SEARCH ORB MAP PASS',JSON.stringify({cityUi,propertyUi}));
   console.log('V2 Haverhill REAL BROWSER TEST PASS',JSON.stringify({stateDropdowns:uiChecks,haverhillSuggestions:haverhillChoices.length,wrongStateRejected:true,geocoder,pageErrors:errors.slice(0,4)}));
 }finally{
   await browser.close();
