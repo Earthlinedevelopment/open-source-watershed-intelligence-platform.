@@ -7,7 +7,7 @@
   if(document.getElementById('earthline-run-hit-target-20261205'))return;
   const style=document.createElement('style');
   style.id='earthline-run-hit-target-20261205';
-  style.textContent='#runBtn{position:relative!important;z-index:1601!important;}';
+  style.textContent='#runBtn{position:relative!important;z-index:3001!important;}';
   (document.head||document.documentElement).appendChild(style);
 })();
 
