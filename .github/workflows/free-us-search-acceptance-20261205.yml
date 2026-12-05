@@ -1,0 +1,33 @@
+name: Free US city search acceptance
+on:
+  push:
+    branches: [repair/free-us-search-property-gates-20261205]
+    paths:
+      - tests/free-us-search-20261205.mjs
+      - earthline-us-search-20261205.js
+      - data/jurisdiction/us-places-2025.json
+      - .github/workflows/free-us-search-acceptance-20261205.yml
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static source syntax and 10 city controls
+        run: |
+          node --check earthline-us-search-20261205.js
+          node tests/free-us-search-20261205.mjs
+      - name: Confirm index owner and paid search remain unchanged
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          s=Path('index.html').read_text()
+          assert s.count('EARTHLINE_US_SEARCH_20261205.resolve')==1
+          assert s.count('earthline-us-search-20261205.js?v=20261205')==1
+          assert 'EARTHLINE_MA_SEARCH_20261205.resolve' in s
+          assert json.loads(Path('earthline-cost-control-16872.json').read_text())['paidSearchEnabled'] is False
+          print('PASS safe candidate integration')
+          PY
