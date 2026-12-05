@@ -1,0 +1,41 @@
+name: Isolated US Census Gazetteer Source Build
+on:
+  push:
+    branches: [repair/primary-us-search-free-20261205]
+    paths:
+      - tools/earthline-build-us-places-20261205.py
+      - .github/workflows/earthline-free-us-gazetteer-20261205.yml
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: repair/primary-us-search-free-20261205
+          fetch-depth: 0
+      - name: Download, validate and index Census US populated places
+        run: python3 tools/earthline-build-us-places-20261205.py
+      - name: Verify official Haverhill reference and all states
+        run: |
+          python3 - <<'PY'
+          import json
+          j=json.load(open("data/jurisdiction/us-places-2025.json"))
+          h=[x for x in j["places"] if x[0]=="Haverhill" and x[1]=="MA"]
+          assert h and abs(h[0][2]-42.7829453)<0.01 and abs(h[0][3]+71.0874356)<0.01
+          assert len({x[1] for x in j["places"]})>=50
+          print("US CENSUS PLACE SOURCE PASS", len(j["places"]), h)
+          PY
+      - name: Commit official place index only to isolated branch
+        run: |
+          set -euo pipefail
+          git add data/jurisdiction/us-places-2025.json
+          git diff --cached --check
+          test "$(git diff --cached --name-only)" = "data/jurisdiction/us-places-2025.json"
+          git config user.name "earthline-source-build-bot"
+          git config user.email "earthline-source-build-bot@users.noreply.github.com"
+          git commit -m "data: add 2025 Census US place centers for no-cost search"
+          git pull --rebase origin repair/primary-us-search-free-20261205
+          git push origin HEAD:repair/primary-us-search-free-20261205
