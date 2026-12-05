@@ -29590,13 +29590,22 @@ body { overflow-x:hidden!important; }
     const pt=String(loc&&loc.placeType||'').toLowerCase();
     const focusMode=!!(loc&&loc.focusMode===true);
     const locked=!!(loc&&loc.analysisBBox&&b);
-    if(!b||(!locked&&(pt==='place'||pt==='locality'||pt==='district'||pt==='region'))){
+    /* 2026-12-05: verified town/city searches without declared bounds get a
+       35 km radius regional screening window, not a ~500 km multi-state area.
+       This square is context, not a claimed official watershed delineation.
+       Explicit basin, state, country, Focus and Property extents are unchanged. */
+    const townWithoutBounds=!focusMode&&!b&&['place','locality','city','municipality'].includes(pt);
+    if(townWithoutBounds){
+      const halfLat=35/111.32,halfLng=35/(111.32*Math.max(0.35,Math.cos(lat*Math.PI/180)));
+      b=[lng-halfLng,lat-halfLat,lng+halfLng,lat+halfLat];
+    }
+    if(!b||(!locked&&!townWithoutBounds&&(pt==='place'||pt==='locality'||pt==='district'||pt==='region'))){
       const halfLat=2.25,halfLng=2.25/Math.max(0.35,Math.cos(lat*Math.PI/180));
       b=[lng-halfLng,lat-halfLat,lng+halfLng,lat+halfLat];
     }
     let w=b[2]-b[0],h=b[3]-b[1];
     const governedCountryExtent16908=!focusMode&&locked&&pt==='country';
-    if(!focusMode&&!governedCountryExtent16908){
+    if(!focusMode&&!governedCountryExtent16908&&!townWithoutBounds){
       if(w<1.8){const d=(1.8-w)/2;b[0]-=d;b[2]+=d;}
       if(h<1.8){const d=(1.8-h)/2;b[1]-=d;b[3]+=d;}
       w=b[2]-b[0];h=b[3]-b[1];
