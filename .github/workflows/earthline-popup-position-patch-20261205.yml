@@ -1,0 +1,29 @@
+name: Earthline 2026-12-05 search popup positioning repair
+on:
+  push:
+    branches:
+      - fix/20261205-search-popup-position
+    paths:
+      - .github/workflows/earthline-popup-position-patch-20261205.yml
+      - scripts/repair-popup-below-run-20261205.py
+permissions:
+  contents: write
+jobs:
+  test-and-patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Repair authoritative popup position and parse inline JS
+        run: python3 scripts/repair-popup-below-run-20261205.py
+      - name: Verify only index HTML changed
+        run: |
+          git diff --check
+          test "$(git diff --name-only | tr -d '\n')" = "index.html"
+          git diff --stat
+      - name: Commit isolated candidate
+        run: |
+          git config user.name "Earthline test bot"
+          git config user.email "earthline-test@users.noreply.github.com"
+          git add index.html
+          git commit -m "fix(search): place menu below stacked Run Analysis button"
+          git push origin HEAD:fix/20261205-search-popup-position
