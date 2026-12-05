@@ -8799,6 +8799,15 @@ async function runSearch(options={}){
     if(earthlineIsStale(myGen))return false;
     if(!loc){earthlineReady("Massachusetts location not verified — check the city or full street address.");return false;}
   }
+  /* Free nationwide Census place centers; never equate these with street addresses. */
+  if(!loc&&window.EARTHLINE_US_SEARCH_20261205){
+    const usRequest20261205=window.EARTHLINE_US_SEARCH_20261205.parse(q);
+    if(usRequest20261205){
+      try{loc=await window.EARTHLINE_US_SEARCH_20261205.resolve(usRequest20261205);}
+      catch(e){console.warn('[Earthline US search] Census lookup unavailable:',String(e&&e.message||e));loc=null;}
+      if(earthlineIsStale(myGen))return false;
+    }
+  }
   if(!loc)loc=earthlineRegionOverride(q);
   if(MB_ON()&&!loc){
     try{loc=await earthlineTimed("geocoding",()=>geocodeMapbox(q,myGen));}catch(e){loc=null;}
@@ -34745,6 +34754,7 @@ window.EARTHLINE_GAUGE_DATA_SYNC_16864={build:'16864',scoreScale:'0-100',measure
 </script>
 <script>window.EARTHLINE_LAUNCH_CANDIDATE_16866={build:'16866',scope:'approved launch repairs only',at:new Date().toISOString()};</script><script>window.EARTHLINE_LAUNCH_LIST_16867={build:'16867',at:new Date().toISOString()};</script><script src="earthline-launch-16872.js?v=20261128-map-first"></script>
 <script src="earthline-ma-search-20261205.js?v=20261205"></script>
+<script src="earthline-us-search-20261205.js?v=20261205"></script>
 <script src="earthline-language-hotfix-16890.js"></script>
 </body>
 </html>
