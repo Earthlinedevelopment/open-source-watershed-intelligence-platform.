@@ -23,10 +23,19 @@ assert.equal(ma.parse('4 Summer Street, New York, NY'),null);
 assert.equal(await ma.resolve(ma.parse('There Is No Such City, Massachusetts')),null);
 const p=ma.parse('4 Summer Street, Haverhill, Massachusetts, USA');
 assert(p?.isAddress);
-assert(ma.verifiedAddress(p,{matchedAddress:'4 SUMMER ST, HAVERHILL, MA, 01830',coordinates:{x:-71.09,y:42.78}}));
-assert(!ma.verifiedAddress(p,{matchedAddress:'5 SUMMER ST, HAVERHILL, MA, 01830',coordinates:{x:-71.09,y:42.78}}));
-assert(!ma.verifiedAddress(p,{matchedAddress:'4 SUMMER ST, SALEM, MA, 01970',coordinates:{x:-70.89,y:42.52}}));
-assert(!ma.verifiedAddress(p,{matchedAddress:'4 SUMMER ST, HAVERHILL, NH, 03765',coordinates:{x:-72.0,y:43.0}}));
+const point=(address,attrs={})=>({
+  address,score:100,location:{x:-71.07680865148,y:42.778116703399},
+  attributes:{Match_addr:address,City:'HAVERHILL',Region:'MA',MUNICIPALITY:'HAVERHILL',
+    MASTER_ADDRESS_ID:'2233789',Addr_type:'PointAddress',...attrs}
+});
+assert(ma.verifiedAddress(p,point('4 SUMMER STREET, HAVERHILL, MA, 01830')));
+assert(!ma.verifiedAddress(p,point('5 SUMMER STREET, HAVERHILL, MA, 01830')));
+assert(!ma.verifiedAddress(p,point('4 SUMMER STREET, SALEM, MA, 01970')));
+assert(!ma.verifiedAddress(p,point('4 SUMMER STREET, HAVERHILL, NH, 03765')));
+assert(!ma.verifiedAddress(p,point('4 SUMMER STREET, HAVERHILL, MA, 01830',{Addr_type:'StreetAddress'})));
+assert(!ma.verifiedAddress(p,point('4 SUMMER STREET, HAVERHILL, MA, 01830',{MASTER_ADDRESS_ID:''})));
+assert(!ma.verifiedAddress(p,{...point('4 SUMMER STREET, HAVERHILL, MA, 01830'),score:97.1}));
+
 const html=readFileSync('index.html','utf8');
 assert(html.includes('const maRequest20261205='));
 assert(html.includes('earthline-ma-search-20261205.js?v=20261205'));
