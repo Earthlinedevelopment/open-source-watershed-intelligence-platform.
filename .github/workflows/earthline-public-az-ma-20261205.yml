@@ -1,0 +1,25 @@
+name: Earthline 2026-12-05 public Arizona Massachusetts browser smoke
+on:
+  push:
+    branches:
+      - fix/20261205-regional-slope-rule-ma-coverage
+    paths:
+      - .github/workflows/earthline-public-az-ma-20261205.yml
+permissions:
+  contents: read
+jobs:
+  browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated free Playwright Chromium
+        run: |
+          mkdir -p /tmp/earthline-public-smoke
+          npm install --prefix /tmp/earthline-public-smoke --no-package-lock --no-save playwright
+          /tmp/earthline-public-smoke/node_modules/.bin/playwright install chromium --with-deps
+      - name: Read-only public browser checks
+        run: node scripts/public-az-ma-smoke-20261205.mjs
