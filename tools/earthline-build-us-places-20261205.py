@@ -21,7 +21,7 @@ for r in rows:
     state=(r.get("USPS") or "").strip().upper()
     rawname=(r.get("NAME") or "").strip()
     if state not in names or not rawname: continue
-    n=re.sub(r"\\s+(?:city|town|village|CDP|borough|municipality)$","",rawname,flags=re.I).strip()
+    n=re.sub(r"\s+(?:city|town|village|CDP|borough|municipality)$","",rawname,flags=re.I).strip()
     if not n: continue
     try: lat=float(r["INTPTLAT"]); lon=float(r["INTPTLONG"])
     except (ValueError,TypeError,KeyError): continue
