@@ -1,0 +1,82 @@
+name: Earthline LIVE — 50-State Search and Property Integrity Fix
+on:
+  push:
+    branches: [pages-live]
+    paths:
+      - .github/workflows/earthline-live-search-20261204.yml
+permissions:
+  contents: write
+concurrency:
+  group: earthline-live-search-20261204
+  cancel-in-progress: false
+jobs:
+  validate-and-repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Checkout exact live site (no other branch)
+        uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Verify frozen starting website and branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = "pages-live"
+          test "$(git branch --show-current)" = "pages-live"
+          test "$(git rev-parse HEAD:index.html)" = "df43224120a85fadd73a7ae619708cd32e0fd2ec"
+          test ! -e .earthline-allow-unsafe-place-fallback
+      - name: Recover exact tested V2 source and tests without merging V2
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin repair/v2-isolated-stability-20261203
+          test "$(git rev-parse FETCH_HEAD)" = "03d23793d5a499a1485ff791800ee1fa737bed6a"
+          mkdir -p tests
+          git show FETCH_HEAD:tools/v2/repair-search-integrity-20261204.py > /tmp/earthline-search-fix.py
+          git show FETCH_HEAD:tools/v2/repair-direct-address-camera-20261204.py > /tmp/earthline-property-map-fix.py
+          git show FETCH_HEAD:tests/v2-search-integrity-20261204.mjs > tests/v2-search-integrity-20261204.mjs
+          git show FETCH_HEAD:tests/v2-direct-address-camera-20261204.mjs > tests/v2-direct-address-camera-20261204.mjs
+          git show FETCH_HEAD:tests/v2-search-haverhill-browser-20261204.mjs > tests/v2-search-haverhill-browser-20261204.mjs
+          # Convert only the script safety guard to the authorized production branch.
+          sed -i "s@repair/v2-isolated-stability-20261203@pages-live@g" /tmp/earthline-search-fix.py
+          sed -i "s@repair/v2-isolated-stability-20261203@pages-live@g" /tmp/earthline-property-map-fix.py
+      - name: Patch original live file in runner only (not deployed yet)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 /tmp/earthline-search-fix.py
+          python3 /tmp/earthline-property-map-fix.py
+          git diff --check
+          test "$(git diff --name-only)" = "index.html"
+      - name: Test all 50 states, wrong-state rejection and address map authority
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/v2-search-integrity-20261204.mjs
+          node tests/v2-direct-address-camera-20261204.mjs
+      - name: Install test-only browser (no website dependency added)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Test actual browser search control and Haverhill map before deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/v2-search-haverhill-browser-20261204.mjs
+          git diff --check
+          test "$(git diff --name-only)" = "index.html"
+      - name: Deploy tested index only, by fast-forward commit to pages-live
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "earthline-search-repair-bot"
+          git config user.email "earthline-search-repair-bot@users.noreply.github.com"
+          git add -- index.html
+          git diff --cached --check
+          test "$(git diff --cached --name-only)" = "index.html"
+          git commit -m "fix(live): verify 50-state geocoding and synchronize property search map"
+          git push origin HEAD:refs/heads/pages-live
