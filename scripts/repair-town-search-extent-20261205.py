@@ -43,7 +43,7 @@ half_lng = 35 / (111.32 * max(.35,math.cos(math.radians(lat))))
 assert abs(2*half_lat*111.32-70)<.001
 assert abs(2*half_lng*111.32*math.cos(math.radians(lat))-70)<.001
 with tempfile.TemporaryDirectory() as tmp:
-    for i, match in enumerate(re.finditer(r"<script\\b[^>]*>(.*?)</script\\s*>",s,re.I|re.S)):
+    for i, match in enumerate(re.finditer(r"<script\b[^>]*>(.*?)</script\s*>",s,re.I|re.S)):
         body = match.group(1)
         if not body.strip(): continue
         filename = Path(tmp) / f"inline-{i:03d}.js"
