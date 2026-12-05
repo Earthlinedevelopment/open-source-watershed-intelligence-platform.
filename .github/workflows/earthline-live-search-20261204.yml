@@ -46,7 +46,12 @@ jobs:
           a="  assert(geocoder.available&&geocoder.city?.name==='Haverhill'"
           b="  const probe=await page.evaluate(async()=>{try{const r=await fetch('https://api.mapbox.com/geocoding/v5/mapbox.places/Haverhill%2C%20Massachusetts.json?limit=10&language=en&access_token=pk.test');const j=await r.json();return {status:r.status,features:j.features?.length,selector:window.earthlineSelectPlaceCandidate16537('Haverhill, Massachusetts',j.features)?.place_name||null}}catch(e){return {error:String(e)}}});\n  console.log('LIVE_SEARCH_BROWSER_DIAG',JSON.stringify({geocoder,probe,pageErrors:errors.slice(0,12),runtime:await page.evaluate(()=>({geocodeOwner:typeof window.earthlineDirectGeocode15778, mapboxEnabled:typeof MB_ON==='function'?MB_ON():null, searchController:typeof runSearch==='function', selectedCandidate:typeof window.earthlineSelectPlaceCandidate16537}))}));\n"+a
           if s.count(a)!=1: raise SystemExit("Refuse: browser diagnostic anchor missing")
-          p.write_text(s.replace(a,b,1))
+          s=s.replace(a,b,1)
+          anchor="const page=await context.newPage();"
+          if s.count(anchor)!=1: raise SystemExit("Refuse: browser fixture hook missing")
+          s=s.replace(anchor,"await installEarthlineGeocoderFixture(context);"+chr(10)+anchor,1)
+          s="import { installEarthlineGeocoderFixture } from './earthline-mock-mapbox-search-20261204.mjs';"+chr(10)+s
+          p.write_text(s)
           PY
           # Convert only the script safety guard to the authorized production branch.
           sed -i "s@repair/v2-isolated-stability-20261203@pages-live@g" /tmp/earthline-search-fix.py
