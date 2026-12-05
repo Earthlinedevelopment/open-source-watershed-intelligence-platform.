@@ -1,0 +1,34 @@
+name: Earthline LIVE — Read-Only Public Massachusetts Smoke
+on:
+  push:
+    branches: [pages-live]
+    paths:
+      - .github/workflows/earthline-live-ma-http-smoke-20261204.yml
+permissions:
+  contents: read
+jobs:
+  check-public-domains:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Verify public page contains live repair
+        shell: bash
+        run: |
+          set -euo pipefail
+          for domain in earthlinedevelopment.org live.earthlinedevelopment.org; do
+            printf 'Checking https://%s ...\n' "$domain"
+            url="https://$domain/?earthline_search_smoke_20261204=1"
+            response="/tmp/earthline-${domain//./-}.html"
+            status=$(curl -L -sS --max-time 38 --retry 2 -w '%{http_code}' "$url" -o "$response") || { echo "DOMAIN FETCH FAILED: $domain"; continue; }
+            printf '%s HTTP %s bytes=%s\n' "$domain" "$status" "$(wc -c < "$response")"
+            if [ "$status" != 200 ]; then echo "DOMAIN HTTP FAILURE $domain"; continue; fi
+            if grep -q 'EARTHLINE V2 SEARCH INTEGRITY 20261204' "$response" && grep -q 'EARTHLINE_V2_DIRECT_ADDRESS_CAMERA_20261204' "$response"; then
+              echo "PUBLIC SEARCH REPAIR SERVED: $domain"
+            else
+              echo "PUBLIC DOMAIN DOES NOT CONTAIN REPAIR: $domain"
+            fi
+          done
+          test -f /tmp/earthline-earthlinedevelopment-org.html
+          grep -q 'EARTHLINE V2 SEARCH INTEGRITY 20261204' /tmp/earthline-earthlinedevelopment-org.html
+          grep -q 'EARTHLINE_V2_DIRECT_ADDRESS_CAMERA_20261204' /tmp/earthline-earthlinedevelopment-org.html
+          echo "PRIMARY PUBLIC DOMAIN REPAIR SMOKE PASS"
