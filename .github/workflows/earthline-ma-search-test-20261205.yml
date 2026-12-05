@@ -1,0 +1,45 @@
+name: Massachusetts Search Real-Data Repair — Isolated
+on:
+  push:
+    branches: [repair/massachusetts-search-20261205]
+    paths:
+      - .github/workflows/earthline-ma-search-test-20261205.yml
+permissions:
+  contents: write
+jobs:
+  fix-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: repair/massachusetts-search-20261205
+          fetch-depth: 0
+      - name: Patch exact current-site Massachusetts search path only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:index.html)" = "d3c70ea9d7d5236131378a5dfec79703a0e97c9d"
+          python3 tools/ma-search-20261205-patch.py
+          git diff --check
+          test "$(git diff --name-only)" = "index.html"
+      - name: Validate official MA index and zero-cost matching
+        run: |
+          node --check earthline-ma-search-20261205.js
+          node tests/massachusetts-free-search-20261205.mjs
+      - name: Save candidate on MA isolation branch, never production
+        run: |
+          set -euo pipefail
+          git config user.name "earthline-ma-repair-bot"
+          git config user.email "earthline-ma-repair-bot@users.noreply.github.com"
+          git add -- index.html
+          test "$(git diff --cached --name-only)" = "index.html"
+          git commit -m "fix(ma): use validated free Census city and address search before disabled geocoding"
+          git pull --rebase origin repair/massachusetts-search-20261205
+          git push origin HEAD:repair/massachusetts-search-20261205
+      - name: Install headless browser
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Test actual Haverhill city and address in real Chromium, no geocoding mocks
+        run: node tests/massachusetts-real-browser-preview-20261205.mjs
