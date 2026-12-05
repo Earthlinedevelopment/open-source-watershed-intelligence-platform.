@@ -1,5 +1,16 @@
 (function(){
 'use strict';
+/* EARTHLINE 20261205: protect RUN ANALYSIS hit target from open search suggestions.
+   Keep suggestion choices interactive; raise only the existing run button.
+   One CSS rule, no hydrology, search routing, logo or Orb change. */
+(function protectRunAnalysisHitTarget20261205(){
+  if(document.getElementById('earthline-run-hit-target-20261205'))return;
+  const style=document.createElement('style');
+  style.id='earthline-run-hit-target-20261205';
+  style.textContent='#runBtn{position:relative!important;z-index:1601!important;}';
+  (document.head||document.documentElement).appendChild(style);
+})();
+
 /* EARTHLINE 16913 — NZ real-canvas crosshair release only.
    The authoritative country-center lock is released on actual Mapbox pointer input;
    existing crosshair/Property target owners remain unchanged. */
