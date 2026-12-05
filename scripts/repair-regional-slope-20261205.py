@@ -30,5 +30,5 @@ with tempfile.TemporaryDirectory() as tmp:
   f.write_text(body,encoding="utf-8")
   p=subprocess.run(["node","--check",str(f)],capture_output=True,text=True)
   if p.returncode:raise SystemExit("JS syntax failure inline #%d: %s"%(i,p.stderr[:400]))
-print("PASS: 7 exact changes, 0–4% boundary, all inline JS parsed; bytes=%d"%len(s.encode("utf8")))
+print("PASS: 7 exact changes, 0–4%% boundary, all inline JS parsed; bytes=%d"%len(s.encode("utf8")))
 path.write_text(s,encoding="utf-8")
