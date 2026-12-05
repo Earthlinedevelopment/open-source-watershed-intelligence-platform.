@@ -72,6 +72,8 @@ async function runTarget(target,index){
   if(!prep.ok)throw new Error(target.name+' prep failed: '+prep.reason);
   const started=Date.now();
   const out=await page.evaluate(async()=>await window.earthlineDeclarePropertyAtCrosshair16169?.());
+  const routing=await page.evaluate(()=>({routing:window.EARTHLINE_PROPERTY_BOUNDARY_ROUTING_20261205||null,boundary:window.EARTHLINE_PROPERTY_BOUNDARY_AUDIT_16178||null,state:document.documentElement.dataset.earthlinePropertyRunState||null,status:document.getElementById('earthlineVermontStatus16147')?.textContent||null}));
+  console.log('ARIZONA_PROPERTY_LAUNCH '+JSON.stringify({target:target.name,out,routing}));
   await page.waitForFunction(()=>{const a=window.EARTHLINE_PROPERTY_RUN_AUDIT_16173||{};return a.settled===true&&String(document.documentElement.dataset.earthlinePropertyRunState||'')!=='running';},null,{timeout:45000,polling:120});
   // The separately scheduled CHMv2 worker can finish after Property publication.
   // Wait for a terminal result belonging to this exact target, not a previous Property.
@@ -117,7 +119,7 @@ async function runTarget(target,index){
   return {name:target.name,elapsedMs:Date.now()-started,out,centerPass,safePass,elderPass,elderWaitError,tierPass,newErrors,snap,pass:!elderWaitError&&centerPass&&safePass&&elderPass&&tierPass&&newErrors.length===0};
 }
 const rows=[];
-for(let i=0;i<TARGETS.length;i++) rows.push(await runTarget(TARGETS[i],i));
+for(let i=0;i<TARGETS.length;i++){const result=await runTarget(TARGETS[i],i);rows.push(result);if(!result.pass){console.error('ARIZONA_FAST_FAIL '+JSON.stringify({target:result.name,output:result.out,status:result.snap.status}));break;}}
 const replacementPass=rows.length===2&&rows[0].snap.publication?.runToken!==rows[1].snap.publication?.runToken&&Math.abs(Number(rows[1].snap.audit?.center?.lng)-TARGETS[1].lng)<1e-5;
 const report={at:new Date().toISOString(),url:URL,rows,replacementPass,pageErrors,badResponses,pass:rows.every(r=>r.pass)&&replacementPass};
 writeFileSync('artifacts/arizona-controls/results.json',JSON.stringify(report,null,2));
