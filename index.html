@@ -4614,17 +4614,15 @@ const GAZ=[
   zones:["Full Parcel","Cedar Flats","Pasture Slope","Wet Meadow"]}
 ];
 function findLoc(query){
-  const q=query.trim().toLowerCase();
+  // Strict known-preset lookup: no fuzzy intersections across state boundaries.
+  const q=earthlinePlaceKey16537(query);
   if(!q)return null;
-  let best=null,score=0;
   for(const g of GAZ){
-    const hay=(g.q+" "+g.name+" "+g.sub).toLowerCase();
-    let s=0;
-    for(const w of q.split(/\s+/))if(w.length>2&&hay.includes(w))s++;
-    if(hay.includes(q))s+=4;
-    if(s>score){score=s;best=g;}
+    const aliases=[g.q,g.name,g.name+', '+g.sub,g.name+' '+g.sub]
+      .filter(Boolean).map(earthlinePlaceKey16537);
+    if(aliases.includes(q))return g;
   }
-  return score>0?best:null;
+  return null;
 }
 
 /* ---------------- model state ---------------- */
@@ -10016,8 +10014,83 @@ function earthlinePlaceLookupQuery16541(query16541){
     .trim()||raw16541;
 }
 window.earthlinePlaceLookupQuery16541=earthlinePlaceLookupQuery16541;
+
+/* EARTHLINE V2 SEARCH INTEGRITY 20261204
+   Validate state, place and property address against geocoder evidence.
+   Do not invent or silently substitute a map-center location. */
+function earthlineRequestedUSStateV2_20261204(query){
+  const key=earthlinePlaceKey16537(query).replace(/ (?:usa|us|united states|united states of america)$/,'');
+  if(!key)return null;
+  const rows=[];
+  for(const profile of EARTHLINE_US_STATE_REGISTRY_16556)
+    for(const item of profile.aliases){
+      const alias=earthlinePlaceKey16537(item);
+      if(alias.length>=2)rows.push({profile,alias});
+    }
+  rows.sort((a,b)=>b.alias.length-a.alias.length);
+  const hit=rows.find(r=>key===r.alias||key.endsWith(' '+r.alias));
+  return hit?hit.profile:null;
+}
+function earthlineCandidateInUSStateV2_20261204(f,profile){
+  if(!f||!profile)return false;
+  const name=earthlinePlaceKey16537(profile.query);
+  const code='us-'+String(profile.abbr||'').toLowerCase();
+  const regions=[...(Array.isArray(f.context)?f.context:[])];
+  if((f.place_type||[]).includes('region'))regions.push(f);
+  for(const r of regions){
+    if(!r)continue;
+    const short=String(r.properties&&r.properties.short_code||r.short_code||'').toLowerCase();
+    const rn=earthlinePlaceKey16537(r.text||'');
+    const id=String(r.id||'').toLowerCase();
+    if(short===code||((id.startsWith('region.')||!id)&&rn===name))return true;
+  }
+  // Only a complete comma-delimited state field is acceptable without context.
+  return String(f.place_name||'').split(',').map(earthlinePlaceKey16537).includes(name);
+}
+function earthlineStreetKeyV2_20261204(text){
+  const words=earthlinePlaceKey16537(text).replace(/^\d+[a-z]?\s+/,'').split(' ').filter(Boolean);
+  const suffix={st:'street',rd:'road',ave:'avenue',blvd:'boulevard',dr:'drive',ln:'lane',ct:'court',hwy:'highway',trl:'trail',pkwy:'parkway',pl:'place'};
+  return words.map(w=>suffix[w]||w).join(' ');
+}
+function earthlineCandidateMatchesV2_20261204(query,f,profile){
+  if(!f||!Array.isArray(f.center)||!Number.isFinite(f.center[0])||!Number.isFinite(f.center[1])||
+    Math.abs(f.center[0])>180||Math.abs(f.center[1])>90)return false;
+  if(profile&&!earthlineCandidateInUSStateV2_20261204(f,profile))return false;
+  const parts=String(query||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const house=(String(query||'').match(/^\s*(\d{1,6})\b/)||[])[1];
+  if(house){
+    if(earthlinePlaceType16537(f)!=='address')return false;
+    const actual=String(f.address||'').trim()||(String(f.place_name||'').match(/^\s*(\d{1,6})\b/)||[])[1]||'';
+    if(actual!==house)return false;
+    const street=earthlineStreetKeyV2_20261204(parts[0]||query);
+    const matched=earthlineStreetKeyV2_20261204(f.text||String(f.place_name||'').split(',')[0]);
+    if(!street||!matched||!(street===matched||street.startsWith(matched+' ')))return false;
+    if(parts.length>=3){
+      const city=earthlinePlaceKey16537(parts[1]);
+      const ctx=earthlinePlaceKey16537([f.place_name||'',...(f.context||[]).map(x=>x&&x.text||'')].join(' '));
+      if(city&&!(' '+ctx+' ').includes(' '+city+' '))return false;
+    }
+    return true;
+  }
+  if(profile){
+    const norm=earthlinePlaceKey16537(query).replace(/ (?:usa|us|united states|united states of america)$/,'');
+    const isStateOnly=profile.aliases.some(a=>norm===earthlinePlaceKey16537(a));
+    if(isStateOnly)
+      return earthlinePlaceType16537(f)==='region'&&earthlinePlaceKey16537(f.text||'')===earthlinePlaceKey16537(profile.query);
+    let city=parts.length>=2?earthlinePlaceKey16537(parts[0]):norm;
+    for(const a of profile.aliases){
+      const alias=earthlinePlaceKey16537(a);
+      if(city.endsWith(' '+alias))city=city.slice(0,-alias.length-1);
+    }
+    if(city&&earthlinePlaceKey16537(f.text||'')!==city&&
+      earthlinePlaceKey16537(String(f.place_name||'').split(',')[0])!==city)return false;
+  }
+  return true;
+}
 function earthlineSelectPlaceCandidate16537(query16537,features16537){
-  const rows16537=Array.isArray(features16537)?features16537.filter(Boolean):[];
+  const expectedState16537=earthlineRequestedUSStateV2_20261204(query16537);
+  const rows16537=(Array.isArray(features16537)?features16537:[])
+    .filter(candidate16537=>earthlineCandidateMatchesV2_20261204(query16537,candidate16537,expectedState16537));
   if(!rows16537.length)return null;
   const raw16537=earthlinePlaceKey16537(query16537);
   const requestedHouse16537=(String(query16537||"").match(/^\s*(\d{1,6})\b/)||[])[1]||"";
@@ -17926,7 +17999,7 @@ var prescribeSwales;
           [loc15873.name,loc15873.sub].filter(Boolean).join(" ")
         ].map(norm15873).filter(Boolean);
         const enteredNorm15873=norm15873(raw);
-        const sameKnown15873=known15873.some(k=>k===enteredNorm15873||k.includes(enteredNorm15873)||enteredNorm15873.includes(k));
+        const sameKnown15873=known15873.some(k=>k===enteredNorm15873);
         const finiteKnown15873=Number.isFinite(Number(loc15873.lng))&&Number.isFinite(Number(loc15873.lat));
         if(sameKnown15873&&finiteKnown15873){
           M.appliedSearchText=entered;
@@ -17954,14 +18027,14 @@ var prescribeSwales;
             }
             earthlineNotice("Known property restored locally — starting analysis without another geocode.");
           }else{
-            setBusy(true,"LOCATING — 3 SECOND LIMIT");
+            setBusy(true,"LOCATING — 8 SECOND LIMIT");
             let loc=null,timedOut15873=false;
             try{
               loc=await Promise.race([
                 (typeof window.earthlineDirectGeocode15778==="function"
                   ?window.earthlineDirectGeocode15778(raw)
                   :Promise.resolve(null)),
-                new Promise(resolve=>setTimeout(()=>{timedOut15873=true;resolve(null);},3000))
+                new Promise(resolve=>setTimeout(()=>{timedOut15873=true;resolve(null);},8000))
               ]);
             }catch(_){loc=null;}
             if(loc){
@@ -17974,23 +18047,10 @@ var prescribeSwales;
                 await window.earthlineMoveMapToLoc15778(loc,{immediateForAnalysis:true});
               }
               earthlineNotice("Search loaded "+(loc.name||"location")+". Starting analysis.");
-            }else if(mapReady()){
-              const c15873=earthlineMap.getCenter();
-              const anchor15873={lng:Number(c15873&&c15873.lng),lat:Number(c15873&&c15873.lat)};
-              if(Number.isFinite(anchor15873.lng)&&Number.isFinite(anchor15873.lat)){
-                const selected15873=selectedMapIdentity15801(loc15873,anchor15873);
-                M.loc=Object.assign({},selected15873);
-                M.appliedSearchText=entered;
-                M.runLocationDecision15873={mode:"current-map-fallback",entered,timedOut:timedOut15873,at:Date.now()};
-                earthlineNotice("Address lookup was unavailable — analyzing the current map-center property instead.");
-              }else{
-                clearAllAnalysisOutput15801("search-and-map-unavailable");
-                earthlineNotice("Analysis blocked — neither the searched location nor current map center was available.");
-                return false;
-              }
             }else{
-              clearAllAnalysisOutput15801("search-did-not-resolve");
-              earthlineNotice("Search did not resolve and the map is unavailable. No analysis was rendered.");
+              clearAllAnalysisOutput15801("search-unresolved-fail-closed");
+              M.runLocationDecision15873={mode:"unresolved-blocked",entered,timedOut:timedOut15873,at:Date.now()};
+              earthlineNotice("Search could not verify this location. No analysis was run. Check the city, state and full address, then retry.");
               return false;
             }
           }
@@ -33304,6 +33364,25 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
       loc.placeType='address';loc.userSelectedSite=true;loc.zoomHint=Math.max(17,n(loc.zoomHint,17));loc.acres=20;
       st.loc=loc;st.appliedSearchText=q;st.centerLng=Number(loc.lng);st.centerLat=Number(loc.lat);
       if(input)input.value=q;
+      /* EARTHLINE_V2_DIRECT_ADDRESS_CAMERA_20261204:
+         A verified address is not a usable Property target until the visible
+         map and location panel have moved to the same coordinates.
+         Reuse the existing V1 owner; do not add listeners or change science. */
+      const moveOwnerV2=window.earthlineMoveMapToLoc15778;
+      if(typeof moveOwnerV2!=='function')throw new Error('verified Property map mover unavailable');
+      const movedV2=await moveOwnerV2(loc,{immediateForAnalysis:true});
+      if(!isCurrentRun(runToken)){
+        recordRun('direct_address_map_move_discarded',runToken,{query:q,reason:'superseded_run'});
+        return false;
+      }
+      if(movedV2!==true)throw new Error('verified address did not move the map');
+      const mapV2=map(),centerV2=mapV2&&mapV2.getCenter&&mapV2.getCenter();
+      if(!centerV2||!Number.isFinite(centerV2.lat)||!Number.isFinite(centerV2.lng)||
+         Math.abs(Number(centerV2.lat)-Number(loc.lat))>0.003||
+         Math.abs(Number(centerV2.lng)-Number(loc.lng))>0.003){
+        throw new Error('map camera is not centered on the verified Property address');
+      }
+      recordRun('direct_address_camera_verified',runToken,{query:q,lng:centerV2.lng,lat:centerV2.lat});
       try{
         const setChosen=window.earthlineSetChosenLocation16189;
         if(typeof setChosen==='function')setChosen(q,loc);
