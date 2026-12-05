@@ -44,8 +44,7 @@ jobs:
           p=Path("tests/v2-search-haverhill-browser-20261204.mjs")
           s=p.read_text()
           a="  assert(geocoder.available&&geocoder.city?.name==='Haverhill'"
-          b="""  console.log('LIVE_SEARCH_BROWSER_DIAG',JSON.stringify({geocoder,pageErrors:errors.slice(0,12),runtime:await page.evaluate(()=>({geocodeOwner:typeof window.earthlineDirectGeocode15778, mapboxEnabled:typeof MB_ON==='function'?MB_ON():null, searchController:typeof runSearch==='function', selectedCandidate:typeof window.earthlineSelectPlaceCandidate16537}))}));
-  assert(geocoder.available&&geocoder.city?.name==='Haverhill'"""
+          b="  console.log('LIVE_SEARCH_BROWSER_DIAG',JSON.stringify({geocoder,pageErrors:errors.slice(0,12),runtime:await page.evaluate(()=>({geocodeOwner:typeof window.earthlineDirectGeocode15778, mapboxEnabled:typeof MB_ON==='function'?MB_ON():null, searchController:typeof runSearch==='function', selectedCandidate:typeof window.earthlineSelectPlaceCandidate16537}))}));\\n"+a
           if s.count(a)!=1: raise SystemExit("Refuse: browser diagnostic anchor missing")
           p.write_text(s.replace(a,b,1))
           PY
