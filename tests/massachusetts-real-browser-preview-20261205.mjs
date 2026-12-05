@@ -43,7 +43,7 @@ try {
   async function search(query, expected,timeout=45000) {
     await page.locator('#searchInput').fill(query);
     await page.locator('#searchInput').press('Enter');
-    const isAddress=/^\\d{1,6}\\s/.test(query);
+    const isAddress=/^\d{1,6}\s/.test(query);
     if(isAddress){
       await page.waitForFunction(({query})=>{
         const target=window.EARTHLINE_PROPERTY_TARGET_16201;
