@@ -1,13 +1,13 @@
 /* Earthline Massachusetts search, Dec 2026.
    Official US Census 2025 city centers (bundled, no billable API).
-   Official Census address geocoder uses documented JSONP (no CORS).
+   Official MassGIS master address points are verified before property targeting.
    Strict exact city/state/address verification. Never guess an address
    or substitute an old map position. No hydrology changes. */
 (function(){
   'use strict';
   const PLACE_FILE='data/jurisdiction/massachusetts-places-2025.json';
-  const CENSUS='https://geocoding.geo.census.gov/geocoder/locations/address';
-  let indexed=null, requestId=0;
+  const MASSGIS='https://arcgisserver.digital.mass.gov/arcgisserver/rest/services/MASSGIS_POINTS_PRO/GeocodeServer/findAddressCandidates';
+  let indexed=null;
   const clean=v=>String(v||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
     .toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ');
   const isMA=s=>/^(?:massachusetts|ma|state of massachusetts)$/i.test(String(s||'').trim());
@@ -61,32 +61,31 @@
       .split(' ').map(x=>suffix[x]||x).join(' ');
   }
   function verifiedAddress(p,m){
-    const parts=String(m?.matchedAddress||'').split(',').map(x=>x.trim());
-    if(parts.length<3||!m?.coordinates)return false;
-    const wantHouse=clean(p.street).split(' ')[0], gotHouse=clean(parts[0]).split(' ')[0];
-    if(wantHouse!==gotHouse)return false;
-    if(streetKey(p.street)!==streetKey(parts[0]))return false;
-    const state=clean(parts[2]).split(' ')[0];
-    if(state!=='ma'&&state!=='massachusetts')return false;
-    return clean(parts[1])===clean(p.city);
+    const fields=m?.attributes||{};
+    const parts=String(fields.Match_addr||m?.address||'').split(',').map(x=>x.trim());
+    if(parts.length<3||!m?.location||Number(m.score)<99||
+       String(fields.Addr_type||'')!=='PointAddress'||
+       !String(fields.MASTER_ADDRESS_ID||'').trim())return false;
+    const wantHouse=clean(p.street).split(' ')[0],gotHouse=clean(parts[0]).split(' ')[0];
+    if(wantHouse!==gotHouse||streetKey(p.street)!==streetKey(parts[0]))return false;
+    if(clean(parts[1])!==clean(p.city)||clean(parts[2]).split(' ')[0]!=='ma')return false;
+    if(clean(fields.City)!==clean(p.city)||clean(fields.MUNICIPALITY)!==clean(p.city))return false;
+    if(String(fields.Region||'').trim().toUpperCase()!=='MA')return false;
+    return Number.isFinite(Number(m.location.x))&&Number.isFinite(Number(m.location.y));
   }
-  function jsonp(url,timeout=11000){
-    return new Promise((resolve,reject)=>{
-      const id=++requestId, name='earthlineMaCensusReply'+id;
-      const script=document.createElement('script');
-      let done=false,timer;
-      const finish=(error,data)=>{
-        if(done)return;
-        done=true;clearTimeout(timer);script.remove();
-        try{delete window[name]}catch(_){window[name]=undefined}
-        if(error)reject(error);else resolve(data);
-      };
-      window[name]=data=>finish(null,data);
-      script.onerror=()=>finish(new Error('Census address geocoder unavailable'));
-      script.src=url+'&format=jsonp&callback='+encodeURIComponent(name);
-      timer=setTimeout(()=>finish(new Error('Census address geocoder timeout')),timeout);
-      document.head.appendChild(script);
+  async function massgisCandidates(p){
+    const qs=new URLSearchParams({
+      SingleLine:p.street+', '+p.city+', MA',outSR:'4326',outFields:'*',
+      maxLocations:'10',f:'json'
     });
+    const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),11000);
+    try{
+      const r=await fetch(MASSGIS+'?'+qs.toString(),{mode:'cors',cache:'no-store',signal:ctl.signal});
+      if(!r.ok)throw new Error('MassGIS address service HTTP '+r.status);
+      const data=await r.json();
+      if(!Array.isArray(data?.candidates))throw new Error('MassGIS address response malformed');
+      return data.candidates;
+    }finally{clearTimeout(timer);}
   }
   async function resolve(p){
     if(!p)return null;
@@ -98,16 +97,13 @@
       const row=matches[0];
       return result(p,p.city,Number(row[1]),Number(row[2]),'place');
     }
-    const qs=new URLSearchParams({
-      street:p.street, city:p.city, state:'MA', benchmark:'Public_AR_Current'
-    });
-    const j=await jsonp(CENSUS+'?'+qs.toString());
-    const matches=j?.result?.addressMatches;
-    if(!Array.isArray(matches))return null;
+    const matches=await massgisCandidates(p);
     const match=matches.find(m=>verifiedAddress(p,m));
     if(!match)return null;
-    const lat=Number(match.coordinates.y),lng=Number(match.coordinates.x);
-    return result(p,p.street,lat,lng,'address');
+    const lat=Number(match.location.y),lng=Number(match.location.x);
+    const loc=result(p,p.street,lat,lng,'address');
+    if(loc)loc.sourceEvidence='MassGIS Master Address Points · PointAddress';
+    return loc;
   }
   window.EARTHLINE_MA_SEARCH_20261205=Object.freeze({parse,resolve,clean,streetKey,verifiedAddress});
 })();
