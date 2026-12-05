@@ -1,0 +1,25 @@
+name: Earthline 2026-12-05 live popup geometry probe
+on:
+  push:
+    branches:
+      - fix/20261205-search-popup-position
+    paths:
+      - .github/workflows/earthline-live-popup-probe-20261205.yml
+permissions:
+  contents: read
+jobs:
+  geometry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright Chromium
+        run: |
+          mkdir -p /tmp/earthline-popup-probe
+          npm install --prefix /tmp/earthline-popup-probe --no-save --no-package-lock playwright
+          /tmp/earthline-popup-probe/node_modules/.bin/playwright install chromium --with-deps
+      - name: Inspect hit target on public site read-only
+        run: node scripts/public-popup-hit-probe-20261205.mjs
