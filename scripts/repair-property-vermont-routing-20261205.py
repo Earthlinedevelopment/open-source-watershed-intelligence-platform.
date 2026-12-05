@@ -24,11 +24,14 @@ s=s.replace(old,new,1)
 for ring,expected in [([[-75.776,42.78],[-75.775,42.78],[-75.775,42.79]],True),([[-111.93,34.21],[-111.92,34.21],[-111.92,34.22]],True),([[-72.6,44],[-72.59,44],[-72.59,44.01]],False),([[-73.55,44],[-73.45,44],[-73.45,44.01]],False)]:
  outside=max(q[0] for q in ring)<-73.5 or min(q[0] for q in ring)>-71.4 or max(q[1] for q in ring)<42.65 or min(q[1] for q in ring)>45.15
  assert outside==expected
+checks=0
 with tempfile.TemporaryDirectory() as d:
- for i,m in enumerate(re.finditer(r'<script\\b[^>]*>(.*?)</script\\s*>',s,re.I|re.S)):
+ for i,m in enumerate(re.finditer(r'<script\b[^>]*>(.*?)</script\s*>',s,re.I|re.S)):
   if not m.group(1).strip():continue
+  checks+=1
   f=Path(d)/f'inline-{i:03}.js';f.write_text(m.group(1),encoding="utf-8")
   c=subprocess.run(['node','--check',str(f)],capture_output=True,text=True)
   assert c.returncode==0,f'inline JS syntax failure {i}: '+c.stderr[:500]
+assert checks>40,"FAIL CLOSED: inline script parser did not discover expected scripts"
 p.write_text(s,encoding="utf-8")
 print('PASS: conservative Vermont routing; all inline JS parsed')
