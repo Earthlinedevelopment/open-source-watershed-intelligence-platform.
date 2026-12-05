@@ -37,6 +37,34 @@
     }).catch(e=>{indexed=null;throw e});
     return indexed;
   }
+
+  /* MassGIS officially lists all 351 municipalities. The Census Places
+     Gazetteer is not a complete list of Massachusetts towns. Fail closed
+     unless an exact municipality name and source centroid are returned. */
+  const MUNICIPALITIES='https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Massachusetts_Municipalities/FeatureServer/1/query';
+  async function municipality(p){
+    const name=String(p.city||'').trim();
+    if(!/^[A-Za-z][A-Za-z .'-]{1,59}$/.test(name))return null;
+    const qs=new URLSearchParams({
+      where:"UPPER(TOWN) = '"+name.toUpperCase().replace(/'/g,"''")+"'",
+      outFields:'TOWN',returnGeometry:'true',returnCentroid:'true',
+      outSR:'4326',f:'json'
+    });
+    const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),9000);
+    try{
+      const r=await fetch(MUNICIPALITIES+'?'+qs.toString(),{mode:'cors',cache:'force-cache',signal:ctl.signal});
+      if(!r.ok)throw new Error('MassGIS municipalities HTTP '+r.status);
+      const data=await r.json();
+      const exact=(data.features||[]).filter(f=>clean(f.attributes?.TOWN)===clean(name));
+      if(exact.length!==1)return null;
+      const c=exact[0].centroid;
+      if(!c)return null;
+      const loc=result(p,name,Number(c.y),Number(c.x),'place');
+      if(loc)loc.sourceEvidence='MassGIS · Massachusetts municipal boundaries (351 municipalities)';
+      return loc;
+    }finally{clearTimeout(timer);}
+  }
+
   function result(p,name,lat,lng,placeType){
     if(!Number.isFinite(lat)||!Number.isFinite(lng)||
        lat<41.1||lat>43.0||lng< -73.6||lng> -69.7)
@@ -93,7 +121,7 @@
       const list=await places();
       const matches=list.filter(x=>clean(x[0])===clean(p.city)||
         clean(x[0]).replace(/\s+(?:town|city|cdp)$/,'')===clean(p.city));
-      if(matches.length!==1)return null; // Ambiguous/no-match: fail closed
+      if(matches.length!==1)return municipality(p); // Census Places omits many towns; exact MassGIS fallback
       const row=matches[0];
       return result(p,p.city,Number(row[1]),Number(row[2]),'place');
     }
