@@ -1,0 +1,39 @@
+name: Earthline V2 — Isolated 50-State Search Repair
+on:
+  push:
+    branches:
+      - repair/v2-isolated-stability-20261203
+    paths:
+      - .github/workflows/v2-search-integrity-20261204.yml
+permissions:
+  contents: write
+jobs:
+  repair-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout isolated V2 only
+        uses: actions/checkout@v4
+        with:
+          ref: repair/v2-isolated-stability-20261203
+          fetch-depth: 0
+      - name: Enforce production lock
+        run: |
+          test "$GITHUB_REF_NAME" = "repair/v2-isolated-stability-20261203"
+          test "$(git branch --show-current)" = "repair/v2-isolated-stability-20261203"
+      - name: Apply exact fail-closed search repair
+        run: python3 tools/v2/repair-search-integrity-20261204.py
+      - name: Verify syntax and 50-state search matrix
+        run: |
+          python3 -m py_compile tools/v2/repair-search-integrity-20261204.py
+          node --version
+          node tests/v2-search-integrity-20261204.mjs
+          git diff --check
+          test "$(git diff --name-only)" = "index.html"
+      - name: Commit ONLY to isolated V2 branch
+        run: |
+          git config user.name "earthline-v2-safety-bot"
+          git config user.email "earthline-v2-safety-bot@users.noreply.github.com"
+          git add index.html
+          git commit -m "fix(v2): verify US state and street identity; block stale map fallback"
+          git push origin HEAD:refs/heads/repair/v2-isolated-stability-20261203
