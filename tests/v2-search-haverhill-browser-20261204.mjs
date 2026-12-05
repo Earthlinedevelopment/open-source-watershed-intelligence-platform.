@@ -42,7 +42,7 @@ await page.route('https://api.mapbox.com/geocoding/v5/mapbox.places/**',route=>{
 try{
   await page.goto('https://earthlinedevelopment.org/?v2-haverhill-integrity=20261204',{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForFunction(()=>typeof window.earthlineSelectPlaceCandidate16537==='function',{timeout:25000});
-  await page.waitForSelector('#earthlineSearchSuggestions15970',{timeout:25000});
+  await page.waitForSelector('#earthlineSearchSuggestions15970',{state:'attached',timeout:25000});
   const input=page.locator('#searchInput');
   let uiChecks=0;
   for(const state of states){
