@@ -1,0 +1,29 @@
+name: One-time isolated camera fix candidate
+on:
+  push:
+    branches:
+      - repair/haverhill-camera-zoom-20261205
+    paths:
+      - .github/workflows/earthline-camera-candidate-20261205.yml
+permissions:
+  contents: write
+jobs:
+  patch-only-candidate:
+    if: github.ref == 'refs/heads/repair/haverhill-camera-zoom-20261205'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Apply exactly one guarded camera zoom edit
+        run: |
+          python3 scripts/patch-camera-framing-dec5.py
+          git diff --check
+          git diff --numstat -- index.html
+          test "$(git diff --numstat -- index.html | awk '{print $3}')" = 'index.html'
+          git diff -- index.html | grep 'span>=.35&&span<=1.2?10.4:8.4'
+          git config user.name earthline-camera-candidate
+          git config user.email info@earthlinedevelopment.org
+          git add index.html
+          git commit -m "fix(camera): only 0.35–1.2 degree Regional zoom cap"
+          git push origin HEAD:repair/haverhill-camera-zoom-20261205
