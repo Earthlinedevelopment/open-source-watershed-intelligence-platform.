@@ -77,6 +77,18 @@ async function runTarget(target,index){
   if(!prep.ok)throw new Error(target.name+' prep failed: '+prep.reason);
   const started=Date.now();
   let out=null,runError=null;try{out=await page.evaluate(async()=>await window.earthlineDeclarePropertyAtCrosshair16169?.());}catch(e){runError=String(e);}
+  const launchDiagnostic=await page.evaluate(()=>({
+    property16169Type:typeof window.earthlineDeclarePropertyAtCrosshair16169,
+    governed16173Type:typeof window.earthlineDeclarePropertyAtCrosshair16173,
+    runner16202Type:typeof window.earthlineGovernedPropertyRun16202,
+    launch:window.EARTHLINE_PROPERTY_LAUNCH_AUDIT_16322||null,
+    waterGate:window.EARTHLINE_PROPERTY_WATER_BODY_GATE_16529||null,
+    target:window.EARTHLINE_PROPERTY_TARGET_16201||null,
+    state:document.documentElement.dataset.earthlinePropertyRunState||null,
+    status:document.getElementById('earthlineVermontStatus16147')?.textContent||null,
+    uiStatus:document.querySelector('[data-earthline-property-status]')?.textContent||null
+  }));
+  console.log('NY_PROPERTY_LAUNCH '+JSON.stringify({target:target.name,prep,out,runError,launchDiagnostic}));
   let settleError=null;try{await page.waitForFunction(()=>{const a=window.EARTHLINE_PROPERTY_RUN_AUDIT_16173||{};return a.settled===true&&String(document.documentElement.dataset.earthlinePropertyRunState||'')!=='running';},null,{timeout:35000,polling:120});}catch(e){settleError=String(e)}
   // The separately scheduled CHMv2 worker can finish after Property publication.
   // Wait for a terminal result belonging to this exact target, not a previous Property.
