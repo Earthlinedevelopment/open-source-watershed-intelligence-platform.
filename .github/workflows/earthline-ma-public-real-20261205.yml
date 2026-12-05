@@ -1,0 +1,25 @@
+name: Massachusetts — Public Domain Real Browser Acceptance
+on:
+  push:
+    branches: [repair/massachusetts-search-20261205]
+    paths:
+      - .github/workflows/earthline-ma-public-real-20261205.yml
+permissions:
+  contents: read
+jobs:
+  public-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: repair/massachusetts-search-20261205
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Test actual earthlinedevelopment.org without any mock responses
+        run: node tests/massachusetts-public-live-20261205.mjs
