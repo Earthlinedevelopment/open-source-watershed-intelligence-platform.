@@ -15696,13 +15696,13 @@ var prescribeSwales;
     const meanElevError=elevErrSum/samples;
     const allowedElevError=Math.max(.45,Math.min(2.2,cellM*.035));
 
-    if(meanSlope<2.55||meanSlope>4.85)return null;
-    if(maxSlope>7.5)return null;
+    if(!Number.isFinite(meanSlope)||meanSlope>4.0)return null;
+    if(!Number.isFinite(maxSlope)||maxSlope>4.0)return null;
     if(maxElevErr>allowedElevError*1.8)return null;
     if(tortuosity>2.15)return null;
     if(lengthM<Math.max(55,cellM*3.5)||lengthM>950)return null;
 
-    const slopeQuality=Math.max(0,1-Math.abs(meanSlope-3.55)/1.45);
+    const slopeQuality=Math.max(.5,1-meanSlope/8);
     const contourQuality=Math.max(0,1-meanElevError/allowedElevError);
     const lengthQuality=Math.min(1,lengthM/180)*Math.min(1,650/Math.max(1,lengthM));
     const shapeQuality=Math.max(0,1-(tortuosity-1)/1.15);
@@ -15769,20 +15769,18 @@ var prescribeSwales;
       sampled++;
 
       const sp=slopePct(x,y);
-      if(sp>=3.0&&sp<=4.2)ideal++;
-      if(sp>=2.6&&sp<=5.0)workable++;
+      if(Number.isFinite(sp)&&sp<=2.5)ideal++;
+      if(Number.isFinite(sp)&&sp<=4.0)workable++;
       if(M.noBuildMask&&M.noBuildMask[i])noBuild++;
       if(M.canopyMask&&M.canopyMask[i])canopy++;
 
       if(!earthlineOpportunityPointClear15777(x,y))continue;
-      if(sp<2.7||sp>4.8)continue;
+      if(!Number.isFinite(sp)||sp>4.0)continue;
 
       const runoff=Math.log1p(M.acc[i]||1)/Math.log1p(maxAcc);
       if(runoff<.07)continue;
 
-      const slopeFit=sp>=3.0&&sp<=4.2
-        ?1
-        :Math.max(0,1-Math.abs(sp-3.6)/1.25);
+      const slopeFit=Math.max(.5,1-sp/8);
       const open=(M.canopyMask&&M.canopyMask[i])?.34:1;
       const channelSetback=Math.max(0,1-(M.acc[i]||0)/channelThreshold);
       const baseScore=Math.round(100*(
