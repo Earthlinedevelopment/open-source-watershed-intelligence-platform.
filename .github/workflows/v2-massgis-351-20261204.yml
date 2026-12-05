@@ -1,0 +1,37 @@
+name: Earthline V2 — MassGIS 351 Municipality Search Index
+on:
+  push:
+    branches: [repair/v2-isolated-stability-20261203]
+    paths:
+      - .github/workflows/v2-massgis-351-20261204.yml
+permissions:
+  contents: write
+jobs:
+  retrieve-verified-municipalities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: repair/v2-isolated-stability-20261203
+      - name: Generate index from official MassGIS feature service
+        run: |
+          test "$GITHUB_REF_NAME" = "repair/v2-isolated-stability-20261203"
+          python3 tools/v2/build-massgis-municipalities-20261204.py
+          python3 - <<'PY'
+          import json
+          d=json.load(open('data/massgis-351-municipalities-20261204.json'))
+          assert d['count']==len(d['places'])==351
+          assert any(p['name'].lower()=='haverhill' for p in d['places'])
+          assert all(-73.6<p['lng']<-69.7 and 41.0<p['lat']<43.0 for p in d['places'])
+          print('MA 351 integrity check PASS')
+          PY
+      - name: Commit isolated V2 data only
+        run: |
+          git config user.name "earthline-v2-data-bot"
+          git config user.email "earthline-v2-data-bot@users.noreply.github.com"
+          git add -- data/massgis-351-municipalities-20261204.json
+          git diff --cached --check
+          test "$(git diff --cached --name-only)" = "data/massgis-351-municipalities-20261204.json"
+          git commit -m "data(v2): official 351 Massachusetts municipality centers for deterministic search"
+          git push origin HEAD:refs/heads/repair/v2-isolated-stability-20261203
