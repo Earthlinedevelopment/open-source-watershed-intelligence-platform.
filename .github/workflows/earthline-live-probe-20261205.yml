@@ -1,0 +1,30 @@
+name: Earthline 2026-12-05 public delivery probe
+on:
+  push:
+    branches:
+      - fix/20261205-regional-slope-rule-ma-coverage
+    paths:
+      - .github/workflows/earthline-live-probe-20261205.yml
+permissions:
+  contents: read
+jobs:
+  verify-public-delivery:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm production HTTP serves 0–4 percent repair and MA source
+        run: |
+          python3 - <<'PY'
+          import urllib.request, hashlib
+          def fetch(url):
+              req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'Earthline-CI-public-verification/20261205'})
+              with urllib.request.urlopen(req,timeout=25) as r:
+                  data=r.read()
+                  print('STATUS',r.status,'URL',r.geturl(),'BYTES',len(data),'SHA256',hashlib.sha256(data).hexdigest(),flush=True)
+                  return data.decode('utf-8','replace')
+          html=fetch('https://earthlinedevelopment.org/?earthline_delivery_probe=20261205')
+          assert 'if(!Number.isFinite(meanSlope)||meanSlope>4.0)return null;' in html,'NEW SLOPE ENGINE NOT SERVED'
+          assert 'if(Number.isFinite(sp)&&sp<=4.0)workable++;' in html,'FLAT TERRAIN GATE NOT SERVED'
+          ma=fetch('https://earthlinedevelopment.org/earthline-ma-search-20261205.js?earthline_delivery_probe=20261205')
+          assert "return municipality(p)" in ma,'NEW MASSACHUSETTS MUNICIPALITY SOURCE NOT SERVED'
+          print('PASS: PUBLIC SITE SERVES BOTH REPAIRS',flush=True)
+          PY
