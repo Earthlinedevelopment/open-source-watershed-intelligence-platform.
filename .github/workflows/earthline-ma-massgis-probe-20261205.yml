@@ -1,0 +1,21 @@
+name: Massachusetts Official MassGIS Geocoder Probe — Read Only
+on:
+  push:
+    branches: [repair/massachusetts-search-20261205]
+    paths:
+      - .github/workflows/earthline-ma-massgis-probe-20261205.yml
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: repair/massachusetts-search-20261205
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Probe actual official MassGIS geocoding endpoints, no mocks
+        run: node tests/ma-massgis-service-probe-20261205.mjs
