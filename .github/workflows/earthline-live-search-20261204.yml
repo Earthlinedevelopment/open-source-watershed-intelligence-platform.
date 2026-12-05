@@ -50,7 +50,10 @@ jobs:
           anchor="const page=await context.newPage();"
           if s.count(anchor)!=1: raise SystemExit("Refuse: browser fixture hook missing")
           s=s.replace(anchor,"await installEarthlineGeocoderFixture(context);"+chr(10)+anchor,1)
-          s="import { installEarthlineGeocoderFixture } from './earthline-mock-mapbox-search-20261204.mjs';"+chr(10)+s
+          goto="await page.goto('https://earthlinedevelopment.org/?v2-haverhill-integrity=20261204',{waitUntil:'domcontentloaded',timeout:60000});"
+          if s.count(goto)!=1: raise SystemExit("Refuse: browser navigation hook missing")
+          s=s.replace(goto,goto+chr(10)+"  console.log('GEOCODER_MOCK_READY',JSON.stringify(await activateEarthlineGeocoderFixture(page)));",1)
+          s="import { installEarthlineGeocoderFixture, activateEarthlineGeocoderFixture } from './earthline-mock-mapbox-search-20261204.mjs';"+chr(10)+s
           p.write_text(s)
           PY
           # Convert only the script safety guard to the authorized production branch.
