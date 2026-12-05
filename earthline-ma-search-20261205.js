@@ -24,7 +24,9 @@
     }
     if(!isMA(state)||!city||/^\d/.test(city))return null;
     if(street&&!/^\d{1,6}[a-z]?\s+\S/i.test(street))return null;
-    return {query,city:city.trim(),street:street.trim(),isAddress:!!street};
+    /* Verified spelling correction: HARVERHILL is Haverhill in Massachusetts. */
+    const verifiedCity=clean(city)==='harverhill'?'Haverhill':city.trim();
+    return {query,city:verifiedCity,street:street.trim(),isAddress:!!street};
   }
   async function places(){
     if(!indexed)indexed=fetch(PLACE_FILE,{cache:'force-cache'}).then(async r=>{
