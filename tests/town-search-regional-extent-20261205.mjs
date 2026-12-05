@@ -19,7 +19,7 @@ for(const type of ['locality','city','municipality']){
  const b=fn({lat:42.776,lng:-71.078,placeType:type}),k=toKm(b);
  assert(Math.abs(k.w-70)<.2&&Math.abs(k.h-70)<.2,type+' must use same town policy');
 }
-const state=fn({lat:42.3,lng:-71.1,placeType:'region',bbox:[-73.5,41.1,-69.9,42.9]});
+const state=fn({lat:42.3,lng:-71.1,placeType:'region',analysisBBox:true,bbox:[-73.5,41.1,-69.9,42.9]});
 assert.deepEqual(Array.from(state),[-73.5,41.1,-69.9,42.9],'state/regional declared bounds unchanged');
 const focus=fn({lat:42.776,lng:-71.078,placeType:'focus',focusMode:true,analysisBBox:true,bbox:[-71.09,42.76,-71.06,42.79]});
 assert.deepEqual(Array.from(focus),[-71.09,42.76,-71.06,42.79],'focus bounds unchanged');
