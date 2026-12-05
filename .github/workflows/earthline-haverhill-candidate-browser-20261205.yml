@@ -1,0 +1,30 @@
+name: Earthline Haverhill isolated candidate real-browser visual gate
+on:
+  push:
+    branches: [repair/town-search-regional-extent-20261205]
+    paths:
+      - .github/workflows/earthline-haverhill-candidate-browser-20261205.yml
+permissions:
+  contents: read
+jobs:
+  candidate-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Chromium for real public-origin preview
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Verify candidate Haverhill map geometry, camera and rendering
+        run: node tests/haverhill-town-candidate-browser-20261205.mjs
+      - name: Preserve screenshot for visual review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: haverhill-town-candidate-screenshot
+          path: tests/evidence/haverhill-town-candidate-browser.png
+          if-no-files-found: warn
