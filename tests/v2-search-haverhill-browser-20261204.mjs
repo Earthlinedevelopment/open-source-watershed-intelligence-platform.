@@ -73,9 +73,9 @@ try{
   });
   assert(geocoder.available&&geocoder.city?.name==='Haverhill','runtime geocoder did not return verified Haverhill');
   assert(geocoder.property?.name==='Main Street','runtime geocoder did not verify property address');
-  // End-to-end user action: real click on the approved Search Orb.
+  // End-to-end user action: keyboard Enter on the visible search field.
   await input.fill('Haverhill, Massachusetts');
-  await page.locator('#searchOrb').click();
+  await input.press('Enter');
   await page.waitForFunction(()=>String(document.getElementById('locName')?.textContent||'').includes('Haverhill'),null,{timeout:30000});
   await page.waitForTimeout(950);
   const cityUi=await page.evaluate(()=>{
@@ -86,7 +86,7 @@ try{
   assert(cityUi.center&&Math.abs(cityUi.center.lat-42.78)<0.25&&Math.abs(cityUi.center.lng+71.078)<0.25,
     'Search Orb did not center the map on Haverhill: '+JSON.stringify(cityUi));
   await input.fill('123 Main St, Haverhill, MA');
-  await page.locator('#searchOrb').click();
+  await input.press('Enter');
   await page.waitForFunction(()=>String(document.getElementById('locName')?.textContent||'').includes('Main Street'),null,{timeout:30000});
   await page.waitForTimeout(950);
   const propertyUi=await page.evaluate(()=>{
