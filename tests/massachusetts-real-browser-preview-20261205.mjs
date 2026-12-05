@@ -10,7 +10,7 @@ const problems=[],geocoders=[];
 page.on('pageerror',e=>problems.push(String(e).slice(0,220)));
 page.on('request',r=>{
   if(/api\.mapbox\.com\/(?:geocoding|search)\//.test(r.url()))geocoders.push(r.url().split('?')[0]);
-  if(/geocoding\.geo\.census\.gov/.test(r.url()))geocoders.push('census:'+r.url().split('?')[0]);
+  if(/arcgisserver\.digital\.mass\.gov/.test(r.url())&&/GeocodeServer\/findAddressCandidates/.test(r.url()))geocoders.push('massgis:'+r.url().split('?')[0]);
 });
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.css':'text/css; charset=utf-8','.geojson':'application/geo+json; charset=utf-8'};
 await page.route(original+'**',async route=>{
@@ -48,7 +48,9 @@ try {
   console.log('MA REAL CHROMIUM HAVERHILL CITY PASS',JSON.stringify({city,geocoders,problems}));
   const address=await search('4 Summer Street, Haverhill, Massachusetts, USA','4 Summer',50000);
   assert(!geocoders.some(u=>u.startsWith('https://api.mapbox.com/geocoding')), 'MA address used billable Mapbox geocoding');
-  assert(geocoders.some(u=>u.startsWith('census:')),'MA address did not use official Census geocoder');
+  assert(geocoders.some(u=>u.startsWith('massgis:')),'MA address did not use official MassGIS point geocoder');
+  assert(Math.abs(address.loc.lat-42.778116703399)<.003&&Math.abs(address.loc.lng+71.07680865148)<.003,
+    '4 Summer Street did not resolve to the verified City Hall address point: '+JSON.stringify(address));
   console.log('MA REAL CHROMIUM ADDRESS PASS',JSON.stringify({address,geocoders,problems}));
 } catch(e) {
   console.log('MA REAL CHROMIUM FAILURE',JSON.stringify({error:String(e),state:await capture().catch(()=>null),geocoders,problems}));
