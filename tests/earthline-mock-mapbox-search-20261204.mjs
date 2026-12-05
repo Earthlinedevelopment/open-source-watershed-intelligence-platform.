@@ -1,7 +1,7 @@
 /** Synthetic Mapbox v5 geocoder fixture for isolated browser tests.
  * Test-only; not imported by Earthline production code. */
-export async function installEarthlineGeocoderFixture(context) {
-  await context.addInitScript(() => {
+function earthlineFixtureIntercept() {
+    window.__earthlineGeocoderMockInstalled = true;
     const originalFetch = window.fetch.bind(window);
     window.fetch = async function(input, init) {
       const raw = typeof input === 'string' ? input : String(input?.url || input);
@@ -33,5 +33,11 @@ export async function installEarthlineGeocoderFixture(context) {
       ]});
       return new Response(body,{status:200,headers:{'content-type':'application/json'}});
     };
-  });
+}
+export async function installEarthlineGeocoderFixture(context) {
+  await context.addInitScript(earthlineFixtureIntercept);
+}
+export async function activateEarthlineGeocoderFixture(page) {
+  await page.evaluate(earthlineFixtureIntercept);
+  return page.evaluate(() => ({installed:!!window.__earthlineGeocoderMockInstalled,source:String(window.fetch).slice(0,110)}));
 }
