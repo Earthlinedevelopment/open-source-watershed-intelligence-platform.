@@ -33364,6 +33364,15 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
          network lookup even though their exact Earthline location already existed. */
       let loc=null;
       try{if(typeof knownPropertyPreset==='function')loc=knownPropertyPreset(q);}catch(_){loc=null;}
+      /* Massachusetts: route the existing numeric-address Property owner through
+         official Census validation. Reject unmatched addresses instead of paying
+         Mapbox, silently reusing the previous map, or substituting a city center. */
+      const maAddress20261205=window.EARTHLINE_MA_SEARCH_20261205?.parse(q);
+      if(!loc&&maAddress20261205?.isAddress){
+        loc=await withTimeout(window.EARTHLINE_MA_SEARCH_20261205.resolve(maAddress20261205),
+          13000,'Massachusetts official Census address lookup');
+        if(!loc)throw new Error('Massachusetts street address is not verified: '+q);
+      }
       if(!loc){
         const geoGen=++st.searchGen;
         loc=await withTimeout(geocodeMapbox(q,geoGen),15000,'exact address geocode');
