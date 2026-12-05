@@ -9,7 +9,7 @@ SERVICE="https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Mass
 params={
   "where":"1=1",
   "outFields":"TOWN,TOWN_ID",
-  "returnGeometry":"true",
+  "returnGeometry":"false",
   "returnCentroid":"true",
   "outSR":"4326",
   "geometryPrecision":"5",
