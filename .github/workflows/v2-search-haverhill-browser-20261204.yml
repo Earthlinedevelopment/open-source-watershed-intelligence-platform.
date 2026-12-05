@@ -1,0 +1,28 @@
+name: Earthline V2 — Isolated Haverhill Browser Regression
+on:
+  push:
+    branches: [repair/v2-isolated-stability-20261203]
+    paths:
+      - .github/workflows/v2-search-haverhill-browser-20261204.yml
+permissions:
+  contents: read
+jobs:
+  browser-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: repair/v2-isolated-stability-20261203
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install free browser test dependencies (runner only)
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Recheck deterministic state and address regressions
+        run: node tests/v2-search-integrity-20261204.mjs
+      - name: Exercise 50-state selector, Haverhill and street address in browser
+        run: node tests/v2-search-haverhill-browser-20261204.mjs
