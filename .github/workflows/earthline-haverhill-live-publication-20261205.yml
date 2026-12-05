@@ -1,0 +1,29 @@
+name: Earthline Haverhill production terrain and publication smoke
+on:
+  push:
+    branches: [repair/town-search-regional-extent-20261205]
+    paths:
+      - .github/workflows/earthline-haverhill-live-publication-20261205.yml
+permissions:
+  contents: read
+jobs:
+  verify-live-haverhill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare actual Chromium without mock science sources
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Verify real public Haverhill City Search, map, swales, water and contours
+        run: node tests/haverhill-live-publication-20261205.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: earthline-haverhill-live-screen
+          path: tests/evidence/haverhill-live-20261205.png
+          if-no-files-found: warn
