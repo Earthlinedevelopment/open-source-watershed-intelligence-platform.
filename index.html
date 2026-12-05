@@ -31236,7 +31236,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     let moved=false,idle=false;
     try{const p=m.getProjection&&m.getProjection();if(!p||p.name!=='mercator')m.setProjection({name:'mercator'});}catch(_){}
     try{m.once('moveend',()=>{moved=true;});m.once('idle',()=>{idle=true;});}catch(_){}
-    try{const span=Math.max(Math.abs(b[2]-b[0]),Math.abs(b[3]-b[1])),maxZoom=span<.08?14.2:span<.35?12.5:8.4;m.stop&&m.stop();m.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:50,duration:0,maxZoom});}catch(_){ }
+    try{const span=Math.max(Math.abs(b[2]-b[0]),Math.abs(b[3]-b[1])),maxZoom=span<.08?14.2:span<.35?12.5:span>=.35&&span<=1.2?10.4:8.4;m.stop&&m.stop();m.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:50,duration:0,maxZoom});}catch(_){ }
     const end=Date.now()+6500;
     let settled16335=false,lastCoverage16335=0,lastLoaded16335=false;
     while(Date.now()<end){
