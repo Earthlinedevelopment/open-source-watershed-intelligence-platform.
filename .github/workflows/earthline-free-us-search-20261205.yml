@@ -1,0 +1,67 @@
+name: Earthline isolated free US search candidate
+on:
+  push:
+    branches: [repair/free-us-search-property-gates-20261205]
+    paths:
+      - scripts/apply-free-us-search-20261205.py
+      - earthline-us-search-20261205.js
+      - data/jurisdiction/us-places-2025.json
+      - .github/workflows/earthline-free-us-search-20261205.yml
+permissions:
+  contents: write
+jobs:
+  source-validate-and-stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: repair/free-us-search-property-gates-20261205
+          fetch-depth: 0
+      - name: Validate source data and JavaScript
+        run: |
+          node --check earthline-us-search-20261205.js
+          python3 - <<'PY'
+          import json
+          j=json.load(open('data/jurisdiction/us-places-2025.json'))
+          assert j['source']=='US Census 2025 National Places Gazetteer'
+          assert len(j['places'])>30000
+          assert len({x[1] for x in j['places']})>=50
+          assert any(x[0]=='Phoenix' and x[1]=='AZ' for x in j['places'])
+          assert any(x[0]=='Haverhill' and x[1]=='MA' for x in j['places'])
+          print('PASS Census source')
+          PY
+      - name: Stage one-owner search routing only
+        run: python3 scripts/apply-free-us-search-20261205.py
+      - name: Validate embedded scripts compile
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class P(HTMLParser):
+            def __init__(self):super().__init__();self.on=False;self.js=[]
+            def handle_starttag(self,tag,attrs):
+              if tag=='script':
+                d=dict(attrs);self.on=not d.get('src') and d.get('type','').lower() not in ('application/json','application/ld+json')
+            def handle_endtag(self,tag):
+              if tag=='script':self.on=False
+            def handle_data(self,data):
+              if self.on and data.strip():self.js.append(data)
+          p=P();p.feed(Path('index.html').read_text())
+          import subprocess
+          for i,js in enumerate(p.js):
+            r=subprocess.run(['node','--check','--input-type=commonjs'],input=js,text=True,capture_output=True)
+            if r.returncode:raise SystemExit(f'inline script {i} syntax failure: {r.stderr[:500]}')
+          print('PASS',len(p.js),'inline scripts')
+          PY
+      - name: Commit candidate index only
+        run: |
+          set -euo pipefail
+          git add index.html
+          test "$(git diff --cached --name-only)" = "index.html"
+          git diff --cached --check
+          git config user.name "Earthline test bot"
+          git config user.email "earthline-test@users.noreply.github.com"
+          git commit -m "feat(candidate): wire official Census US place lookup ahead of paid search"
+          git pull --rebase origin repair/free-us-search-property-gates-20261205
+          git push origin HEAD:repair/free-us-search-property-gates-20261205
