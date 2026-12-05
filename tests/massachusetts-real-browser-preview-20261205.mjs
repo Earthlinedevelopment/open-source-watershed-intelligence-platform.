@@ -28,7 +28,13 @@ const capture=()=>page.evaluate(()=>{
     sub:document.getElementById('locSub')?.textContent||'',
     runtime:!!window.EARTHLINE_MA_SEARCH_20261205,
     loc:typeof M!=='undefined'&&M.loc?{name:M.loc.name,lat:M.loc.lat,lng:M.loc.lng,placeType:M.loc.placeType}:null,
-    center:c?{lat:c.lat,lng:c.lng}:null};
+    center:c?{lat:c.lat,lng:c.lng}:null,
+    directAddressState:document.documentElement.dataset.earthlineDirectAddress16291||'',
+    propertyTarget:window.EARTHLINE_PROPERTY_TARGET_16201?{
+      lat:Number(window.EARTHLINE_PROPERTY_TARGET_16201.lat),
+      lng:Number(window.EARTHLINE_PROPERTY_TARGET_16201.lng),
+      query:window.EARTHLINE_PROPERTY_TARGET_16201.query||''
+    }:null};
 });
 try {
   await page.goto(original+'?earthline_ma_preview=20261205',{waitUntil:'domcontentloaded',timeout:60000});
@@ -37,10 +43,30 @@ try {
   async function search(query, expected,timeout=45000) {
     await page.locator('#searchInput').fill(query);
     await page.locator('#searchInput').press('Enter');
-    await page.waitForFunction(name=>String(document.getElementById('locName')?.textContent||'').toLowerCase().includes(name.toLowerCase()),expected,{timeout});
+    const isAddress=/^\\d{1,6}\\s/.test(query);
+    if(isAddress){
+      await page.waitForFunction(({query})=>{
+        const target=window.EARTHLINE_PROPERTY_TARGET_16201;
+        const map=typeof earthlineMap!=='undefined'?earthlineMap:window.earthlineMap;
+        const c=map?.getCenter?.();
+        return document.getElementById('searchInput')?.value===query
+          && target&&Math.abs(Number(target.lat)-42.778116703399)<.003
+          && Math.abs(Number(target.lng)+71.07680865148)<.003
+          && c&&Math.abs(c.lat-42.778116703399)<.003
+          && Math.abs(c.lng+71.07680865148)<.003;
+      },{query},{timeout});
+    }else{
+      await page.waitForFunction(name=>String(document.getElementById('locName')?.textContent||'').toLowerCase().includes(name.toLowerCase()),expected,{timeout});
+    }
     const v=await capture();
-    assert(/massachusetts/i.test(v.sub),JSON.stringify(v));
-    assert(v.center&&Math.abs(v.center.lat-42.782945)<.24&&Math.abs(v.center.lng+71.087436)<.24,JSON.stringify(v));
+    if(isAddress){
+      assert(v.propertyTarget&&Math.abs(v.propertyTarget.lat-42.778116703399)<.003
+        &&Math.abs(v.propertyTarget.lng+71.07680865148)<.003,JSON.stringify(v));
+      assert(v.directAddressState!=='failed',JSON.stringify(v));
+    }else{
+      assert(/massachusetts/i.test(v.sub),JSON.stringify(v));
+      assert(v.center&&Math.abs(v.center.lat-42.782945)<.24&&Math.abs(v.center.lng+71.087436)<.24,JSON.stringify(v));
+    }
     return v;
   }
   const city=await search('Haverhill, Massachusetts','Haverhill');
