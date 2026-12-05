@@ -9820,7 +9820,22 @@ async function rebuildModel(analyze=false,myGen=M.searchGen){
   try{void earthlinePrewarmPropertyDem16297(M.centerLat,M.centerLng);}catch(_){ }
   if(typeof window.earthlineValidateVermontBoundary16178==='function'){
     earthlineProgress("terrain","verifying the declared project area is inside Vermont…");
-    const vermontGate=await window.earthlineValidateVermontBoundary16178(M.analysisBoundaryLngLat,{requireAll:true,context:"property"});
+    /* Disjoint from conservative enlarged Vermont envelope: do not request
+       Vermont authority for New York, Arizona, or other non-Vermont properties.
+       Sites intersecting the envelope keep the official fail-closed check. */
+    const boundary20261205=Array.isArray(M.analysisBoundaryLngLat)?M.analysisBoundaryLngLat:[];
+    const coords20261205=boundary20261205.filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(Number(p[0]))&&Number.isFinite(Number(p[1])));
+    const valid20261205=coords20261205.length>=3&&coords20261205.length===boundary20261205.length;
+    const nonVermont20261205=valid20261205&&(
+      Math.max(...coords20261205.map(p=>Number(p[0]))) < -73.50 ||
+      Math.min(...coords20261205.map(p=>Number(p[0]))) > -71.40 ||
+      Math.max(...coords20261205.map(p=>Number(p[1]))) < 42.65 ||
+      Math.min(...coords20261205.map(p=>Number(p[1]))) > 45.15
+    );
+    window.EARTHLINE_PROPERTY_BOUNDARY_ROUTING_20261205={outsideVermontEnvelope:!!nonVermont20261205,mode:nonVermont20261205?'portable-non-vermont':'official-vermont-validation',at:new Date().toISOString()};
+    const vermontGate=nonVermont20261205
+      ?{ok:false,context:'property',reason:'outside-vermont',source:'conservative-disjoint-vermont-envelope',message:'Property wholly outside Vermont geographic envelope.'}
+      :await window.earthlineValidateVermontBoundary16178(M.analysisBoundaryLngLat,{requireAll:true,context:"property"});
     const portableOutside16516=!!(vermontGate&&vermontGate.reason==="outside-vermont");
     if(!vermontGate||(vermontGate.ok!==true&&!portableOutside16516)){
       M.swales=[];M.analysisReady=false;earthlineSyncSwaleLayer();
