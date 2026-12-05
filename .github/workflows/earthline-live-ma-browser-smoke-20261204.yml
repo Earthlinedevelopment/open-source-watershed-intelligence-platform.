@@ -1,0 +1,26 @@
+name: Earthline LIVE — Real Massachusetts Browser Acceptance
+on:
+  push:
+    branches: [pages-live]
+    paths:
+      - .github/workflows/earthline-live-ma-browser-smoke-20261204.yml
+permissions:
+  contents: read
+jobs:
+  actual-public-site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 11
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test runner
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Test real domain Haverhill city and 4 Summer Street
+        run: |
+          node tests/earthline-real-public-ma-browser-20261204.mjs
