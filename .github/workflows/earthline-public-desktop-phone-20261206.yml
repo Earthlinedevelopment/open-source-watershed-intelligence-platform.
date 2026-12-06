@@ -1,0 +1,94 @@
+name: Earthline public desktop and phone verification
+on:
+  push:
+    branches: [repair/20261206-mobile-cache-and-live-verification]
+    paths: [.github/workflows/earthline-public-desktop-phone-20261206.yml]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Correct only the outdated presentation cache key
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('index.html')
+          raw=p.read_bytes()
+          old=b'earthline-launch-16872.js?v=20261128-map-first'
+          new=b'earthline-launch-16872.js?v=20261206-c2367357'
+          assert raw.count(old)==1
+          updated=raw.replace(old,new)
+          assert updated.replace(new,old)==raw
+          p.write_bytes(updated)
+          PY
+          git diff --check
+          node --check earthline-launch-16872.js
+      - run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium webkit
+      - name: Existing phone layout regression
+        run: node tests/earthline-phone-smoke-final-20261128.mjs
+      - name: Record cache correction on isolated branch
+        run: |
+          git config user.name 'Earthline verification'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html
+          git diff --cached --check
+          git commit -m 'fix: version December 6 phone presentation asset'
+          git push origin HEAD:refs/heads/repair/20261206-mobile-cache-and-live-verification
+      - name: Actual public website searches with no interception
+        run: |
+          mkdir -p artifacts/public-audit
+          cat > public-audit.mjs <<'JS'
+          import {chromium,webkit,devices} from 'playwright';
+          import {writeFileSync} from 'node:fs';
+          const results=[];
+          for (const [name,engine,opts] of [
+            ['desktop',chromium,{viewport:{width:1440,height:900}}],
+            ['iphone',webkit,devices['iPhone 14']],
+            ['android',chromium,devices['Pixel 7']]
+          ]) {
+            const b=await engine.launch({headless:true});
+            const ctx=await b.newContext(opts), p=await ctx.newPage();
+            const errors=[],failed=[],result={name,errors,failed};
+            p.on('pageerror',e=>errors.push(String(e)));
+            p.on('requestfailed',r=>failed.push({url:r.url().split('?')[0],reason:r.failure()?.errorText}));
+            try {
+              const response=await p.goto('https://earthlinedevelopment.org/',{waitUntil:'domcontentloaded',timeout:45000});
+              if(!response?.ok())throw Error('Public HTTP '+response?.status());
+              await p.locator('#earthlineRailSearch16188').waitFor({timeout:25000});
+              result.asset=await p.evaluate(()=>[...document.scripts].find(s=>s.src.includes('earthline-launch-16872.js'))?.src);
+              if(!await p.locator('#searchInput').isVisible())await p.locator('#earthlineRailSearch16188').click();
+              await p.locator('#searchInput').fill('Haverhill, Massachusetts');
+              await p.locator('#searchInput').press('Enter');
+              await p.waitForFunction(()=>String(document.getElementById('locName')?.textContent||'').toLowerCase().includes('haverhill'),{},{timeout:55000});
+              await p.waitForTimeout(12000);
+              result.state=await p.evaluate(()=>{
+                const map=typeof earthlineMap!=='undefined'?earthlineMap:window.earthlineMap;
+                const c=map?.getCenter?.();
+                const rect=document.querySelector('.mapboxgl-canvas')?.getBoundingClientRect();
+                return {name:document.getElementById('locName')?.textContent,center:c?{lat:c.lat,lng:c.lng}:null,panelOpen:document.documentElement.classList.contains('earthline-panel-open-16188'),canvas:rect?{width:rect.width,height:rect.height}:null,runState:document.documentElement.dataset.earthlineRunState,layers:map?.getStyle?.()?.layers?.map(x=>({id:x.id,type:x.type,visibility:x.layout?.visibility||'visible'}))};
+              });
+              result.pass=Boolean(result.state.center&&Math.abs(result.state.center.lat-42.78)<.26&&Math.abs(result.state.center.lng+71.078)<.26&&result.state.canvas?.width>150&&(name==='desktop'||!result.state.panelOpen)&&errors.length===0);
+            } catch(e){result.error=String(e);result.pass=false}
+            try{await p.screenshot({path:'artifacts/public-audit/'+name+'.png'})}catch{}
+            results.push(result);
+            await b.close();
+          }
+          writeFileSync('artifacts/public-audit/results.json',JSON.stringify(results,null,2));
+          console.log(JSON.stringify(results));
+          if(results.some(r=>!r.pass))process.exitCode=1;
+          JS
+          node public-audit.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: earthline-public-desktop-phone-evidence
+          path: artifacts/
+          retention-days: 7
