@@ -415,6 +415,21 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
   }
   document.addEventListener('click',manualIntent,true);
   document.addEventListener('keydown',manualIntent,true);
+  // A slow or failed run must not leave the phone map hidden under the search panel.
+  // Close only on a real RUN ANALYSIS activation or the existing analysis-start event;
+  // leave typing and search suggestions untouched.
+  function closeForAnalysis(){
+    if(!phone())return;
+    manuallyOpened=false;
+    collapse();
+  }
+  document.addEventListener('click',e=>{
+    if(e.target?.closest?.('#runBtn'))closeForAnalysis();
+  },true);
+  document.addEventListener('keydown',e=>{
+    if((e.key==='Enter'||e.key===' ')&&e.target?.closest?.('#runBtn'))closeForAnalysis();
+  },true);
+  document.addEventListener('earthline:analysis-start',closeForAnalysis,{passive:true});
   document.addEventListener('earthline:analysis-complete',e=>{
     const tier=String(e?.detail?.tier||e?.detail?.mode||'').toLowerCase();
     if(phone()&&['property','regional','focus'].includes(tier)){
