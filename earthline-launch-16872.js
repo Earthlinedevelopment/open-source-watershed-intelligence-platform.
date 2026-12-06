@@ -391,7 +391,13 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
     if(e.target?.closest?.('#earthlinePanelClose16188'))manuallyOpened=false;
   },true);
   document.addEventListener('earthline:analysis-complete',e=>{
-    const tier=String(e?.detail?.tier||e?.detail?.mode||'').toLowerCase();
+    // The Regional publisher puts extentClass (a descriptive label) in event.detail.tier.
+    // Read the canonical tier from its same-run published snapshot instead.
+    const detail=e?.detail||{};
+    const published=window.EARTHLINE_DISPLAYED_RUN_16151;
+    const tier=String(detail.runToken&&published?.runToken===detail.runToken
+      ? (published.tier||published.mode||detail.tier||detail.mode||'')
+      : (detail.tier||detail.mode||'')).toLowerCase();
     if(phone()&&(tier==='property'||tier==='regional')){
       manuallyOpened=false;
       setTimeout(collapse,0);
