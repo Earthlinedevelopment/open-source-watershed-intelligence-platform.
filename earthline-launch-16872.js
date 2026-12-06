@@ -410,3 +410,59 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
   window.addEventListener('pageshow',()=>setTimeout(collapse,0),{passive:true});
   window.EARTHLINE_PHONE_MAP_VISIBILITY_20261128={collapse,phone,version:'2026-11-29',observer};
 })();
+
+/* Shared Regional presentation; no source, science, geometry or Property changes. */
+(function earthlineRegionalLegibility20261206(){
+  const root=document.documentElement;
+  root.dataset.earthlineMapLegendsReady='no';
+  let map=null,overlay=null,frame=0;
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  function currentMap(){try{return typeof earthlineMap!=='undefined'?earthlineMap:window.earthlineMap}catch(_){return null}}
+  function overlaps(a,b,pad=4){return a.left<b.right+pad&&a.right>b.left-pad&&a.top<b.bottom+pad&&a.bottom>b.top-pad}
+  function layoutLabels(){
+    if(!overlay)return;
+    const group=overlay.querySelector('[data-layer="always-visible-labels"]');
+    if(!group)return;
+    const bounds=overlay.getBoundingClientRect(),small=innerWidth<=760,used=[];
+    for(const id of ['earthlineSwaleLegend16050','earthlineAquiferLegend16070','earthlineDiagramLegend16080','earthlineCenterTarget15782','earthlineZoomDock15779']){
+      const el=document.getElementById(id);
+      if(el&&getComputedStyle(el).visibility!=='hidden'&&getComputedStyle(el).display!=='none')used.push(el.getBoundingClientRect());
+    }
+    const nodes=Array.from(group.children).filter(n=>n.tagName.toLowerCase()==='g');
+    const ranked=nodes.filter(n=>n.classList.contains('earthline-swale-label-16149')).sort((a,b)=>String(a.dataset.swaleGrade).localeCompare(String(b.dataset.swaleGrade))||Number(a.dataset.swaleRank)-Number(b.dataset.swaleRank));
+    const elevations=nodes.filter(n=>!n.classList.contains('earthline-swale-label-16149'));
+    let gradeCount=0,elevationCount=0;
+    for(const n of [...ranked,...elevations]){
+      const grade=n.classList.contains('earthline-swale-label-16149'),box=n.getBoundingClientRect();
+      const limit=grade?(small?8:24):(small?7:20);
+      const hidden=(grade?gradeCount:elevationCount)>=limit||box.left<bounds.left+3||box.right>bounds.right-3||box.top<bounds.top+3||box.bottom>bounds.bottom-3||used.some(b=>overlaps(box,b));
+      if(hidden)n.dataset.elLabelCollision='true';else{delete n.dataset.elLabelCollision;used.push(box);if(grade)gradeCount++;else elevationCount++}
+    }
+  }
+  function paint(){
+    const tier=String(root.dataset.earthlineAnalysisTier||'').toLowerCase();
+    const data=window.EARTHLINE_REGIONAL_VISUAL_DATA_16020;
+    root.dataset.earthlineMapLegendsReady=data&&(tier==='regional'||tier==='focus')?'yes':'no';
+    if(!map||tier!=='regional'||!data)return;
+    const set=(id,key,value)=>{try{if(map.getLayer(id)&&!same(map.getPaintProperty(id,key),value))map.setPaintProperty(id,key,value)}catch(_){}};
+    const cap=(id,key,max)=>{try{const v=map.getPaintProperty(id,key);if(typeof v==='number'&&v>max)set(id,key,max)}catch(_){}};
+    cap('el-live-aquifer-fill-15970','fill-opacity',.12);
+    set('el-live-aquifer-line-15970','line-width',1.35);
+    cap('el-live-aquifer-line-15970','line-opacity',.85);
+    set('el-live-flow-casing-15970','line-width',['interpolate',['linear'],['get','rank'],0,1.8,1,3.6]);
+    set('el-live-flow-line-15970','line-width',['interpolate',['linear'],['get','rank'],0,.9,1,2.2]);
+    layoutLabels();
+  }
+  const observer=new MutationObserver(schedule);
+  function connect(){
+    const next=currentMap(),svg=document.getElementById('earthlineRegionalVectorOverlay16020');
+    if(next&&next!==map){if(map?.off){map.off('styledata',schedule);map.off('moveend',schedule)}map=next;map.on('styledata',schedule);map.on('moveend',schedule)}
+    if(svg&&svg!==overlay){observer.disconnect();overlay=svg;observer.observe(svg,{childList:true,subtree:true})}
+  }
+  function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;connect();paint()})}
+  function boot(){connect();schedule()}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+  document.addEventListener('earthline:analysis-complete',schedule,{passive:true});
+  document.addEventListener('earthline:analysis-start',schedule,{passive:true});
+  window.addEventListener('resize',schedule,{passive:true});
+})();
