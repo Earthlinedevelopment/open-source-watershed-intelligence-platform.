@@ -395,6 +395,38 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
   #earthlinePanelBrand16201 .mantra-primary{white-space:normal!important;transform:none!important}
   #earthlineSearchSlot16188 #runBtn,#earthlineDeclareProperty16169{height:auto!important;min-height:44px!important;max-height:none!important;padding:6px 8px!important}
   #earthlineSearchSlot16188 input{font-size:16px!important;min-width:0!important}
+  /* The regional bars are body-level fixed elements, not children of .main.
+     Align to the real map edge, never underneath the navigation rail. */
+  html body #earthlineSwaleLegend16050,
+  html body #earthlineAquiferLegend16070,
+  html body #earthlineDiagramLegend16080{
+    left:calc(var(--el-rail-16188) + 8px)!important;
+    right:auto!important;
+    max-width:calc(100vw - var(--el-rail-16188) - 16px)!important;
+    box-sizing:border-box!important;
+    min-width:0!important;
+    white-space:normal!important;
+  }
+  html body #earthlineSwaleLegend16050{
+    top:12px!important;max-width:calc(100vw - var(--el-rail-16188) - 68px)!important;
+    min-height:28px!important;gap:5px!important;padding:5px 7px!important;
+    flex-wrap:wrap!important;font-size:10px!important;
+  }
+  html body #earthlineSwaleLegend16050 strong{display:none!important}
+  html body #earthlineSwaleLegend16050 .el-grade{gap:3px!important}
+  html body #earthlineSwaleLegend16050 .el-dot{width:8px!important;height:8px!important;flex-shrink:0}
+  html body #earthlineAquiferLegend16070{
+    top:62px!important;min-height:28px!important;padding:5px 8px!important;
+    font-size:10px!important;line-height:1.25!important;
+  }
+  html body #earthlineAquiferLegend16070 .el-aquifer-shape{flex-shrink:0}
+  html body #earthlineDiagramLegend16080{top:104px!important;padding:5px 8px!important;font-size:10px!important}
+  html body #earthlineRail16188{width:var(--el-rail-16188)!important;overflow-y:auto!important;overflow-x:hidden!important}
+  html body #earthlineRail16188>.earthline-launch-rail-btn-16872{
+    width:42px!important;min-width:42px!important;max-width:42px!important;
+    height:44px!important;min-height:44px!important;flex-shrink:0!important;
+  }
+  html body #earthlineLaunchFallbackRail16872{left:0!important;width:var(--el-rail-16188)!important}
   html.earthline-panel-open-16188 #earthlineCrosshairMoveHint17093,html.earthline-panel-open-16188 #earthlineCorridorTip16248{visibility:hidden!important;pointer-events:none!important}
 }
 `;
@@ -426,10 +458,26 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
   },{passive:true});
   const observer=new MutationObserver(()=>{if(phone()&&!manuallyOpened&&root.classList.contains(panelClass))collapse()});
   observer.observe(root,{attributes:true,attributeFilter:['class']});
-  const onReady=()=>setTimeout(collapse,100);
+  // The launch script registers DOMContentLoaded before the inline shell does.
+  // Reparent the existing controls after the actual rail is installed; never clone them.
+  function reconcilePhoneRail(){
+    if(!phone())return;
+    const rail=document.getElementById('earthlineRail16188');
+    const fallback=document.getElementById('earthlineLaunchFallbackRail16872');
+    if(!rail||!fallback)return;
+    for(const id of ['earthlineLaunchLogin16872','earthlineLaunchDonate16872','earthlineLaunchMerch16872']){
+      const button=document.getElementById(id);
+      if(button&&button.parentElement===fallback){
+        button.classList.add('el-rail-control-16188');
+        rail.appendChild(button);
+      }
+    }
+    if(!fallback.children.length)fallback.remove();
+  }
+  const onReady=()=>{setTimeout(()=>{reconcilePhoneRail();collapse()},100);setTimeout(reconcilePhoneRail,500);setTimeout(reconcilePhoneRail,1400)};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',onReady,{once:true});
   else onReady();
   window.addEventListener('pageshow',()=>setTimeout(collapse,0),{passive:true});
   mq.addEventListener?.('change',()=>{manuallyOpened=false;collapse()});
-  window.EARTHLINE_PHONE_MAP_VISIBILITY_20261128={collapse,phone,version:'2026-12-06',observer};
+  window.EARTHLINE_PHONE_MAP_VISIBILITY_20261128={collapse,phone,version:'2026-12-07-candidate',observer};
 })();
