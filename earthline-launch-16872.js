@@ -382,13 +382,41 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
   const style=document.createElement('style');
   style.id='earthlinePhoneMapVisibilityStyle20261206';
   style.textContent=`
+/* Keep the existing fixed legends on the map side of the existing rail. */
+:root{--el-legend-left-20261207:calc(var(--el-rail-16188) + 12px)}
+html.earthline-panel-open-16188{--el-legend-left-20261207:calc(var(--el-rail-16188) + var(--el-panel-16188) + 12px)}
+#earthlineSwaleLegend16050,#earthlineAquiferLegend16070,#earthlineDiagramLegend16080{
+  left:var(--el-legend-left-20261207)!important;box-sizing:border-box;max-width:calc(100vw - var(--el-legend-left-20261207) - 12px);
+}
+#earthlineLaunchFallbackRail16872{left:0!important;width:var(--el-rail-16188)!important;max-width:var(--el-rail-16188)!important;box-sizing:border-box}
 @media ${query}{
   :root{--el-rail-16188:54px;--el-panel-16188:min(330px,calc(100vw - 54px))}
   html.earthline-panel-open-16188 .main{left:var(--el-rail-16188)!important}
   #earthlinePanel16188{width:min(420px,calc(100vw - var(--el-rail-16188)))!important;max-width:calc(100vw - var(--el-rail-16188));box-sizing:border-box}
   html:not(.earthline-panel-open-16188) #earthlinePanel16188{visibility:hidden!important;pointer-events:none!important}
   #earthlineRail16188{box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom));gap:8px}
-  #earthlineRail16188 .el-rail-control-16188{flex-shrink:0;width:42px;height:44px;box-sizing:border-box}
+  html.earthline-panel-open-16188{--el-legend-left-20261207:calc(var(--el-rail-16188) + 8px)}
+  :root{--el-legend-left-20261207:calc(var(--el-rail-16188) + 8px)}
+  #earthlineRail16188{width:var(--el-rail-16188)!important;padding-left:4px!important;padding-right:4px!important}
+  #earthlineRail16188 .el-rail-control-16188,#earthlineRail16188>.earthline-launch-rail-btn-16872,#earthlineLaunchFallbackRail16872>.earthline-launch-rail-btn-16872{
+    flex:0 0 44px!important;width:44px!important;min-width:44px!important;max-width:44px!important;height:44px!important;min-height:44px!important;max-height:44px!important;box-sizing:border-box!important;align-self:center!important;margin-left:0!important;margin-right:0!important
+  }
+  #earthlineLaunchFallbackRail16872{gap:8px;bottom:max(8px,env(safe-area-inset-bottom))}
+  #earthlineSwaleLegend16050,#earthlineAquiferLegend16070,#earthlineDiagramLegend16080{
+    max-width:calc(100vw - var(--el-legend-left-20261207) - 56px)!important;
+    padding:5px 7px!important;gap:5px!important;line-height:1.2!important;font-size:10px!important;
+  }
+  #earthlineSwaleLegend16050{top:8px!important;min-height:0!important;flex-wrap:wrap}
+  #earthlineSwaleLegend16050 strong{display:none!important}
+  #earthlineSwaleLegend16050 .el-grade{gap:4px!important}
+  #earthlineSwaleLegend16050 .el-dot{width:8px!important;height:8px!important;flex-shrink:0}
+  #earthlineAquiferLegend16070{top:52px!important;min-height:0!important;white-space:normal!important}
+  #earthlineAquiferLegend16070 .el-aquifer-shape,#earthlineDiagramLegend16080 .el-diagram-icon{flex-shrink:0}
+  #earthlineDiagramLegend16080{top:100px!important;min-height:30px!important;white-space:normal!important}
+  @media(max-width:350px){
+    #earthlineAquiferLegend16070{top:64px!important}
+    #earthlineDiagramLegend16080{top:116px!important}
+  }
   #earthlinePanelBody16188{padding:0 12px max(26px,env(safe-area-inset-bottom));overscroll-behavior:contain}
   #earthlinePanelClose16188{width:44px;height:44px;right:8px;top:max(6px,env(safe-area-inset-top))}
   #earthlinePanelHeader16188{height:max(48px,calc(env(safe-area-inset-top) + 48px));min-height:max(48px,calc(env(safe-area-inset-top) + 48px))}
