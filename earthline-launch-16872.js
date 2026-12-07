@@ -406,6 +406,8 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
   left:var(--el-map-chrome-left)!important;right:auto!important;box-sizing:border-box!important;
   max-width:calc(100% - var(--el-map-chrome-left) - 12px)!important;
 }
+#earthlineRail16188{box-sizing:border-box}
+#earthlineRail16188 #earthlineLaunchLogin16872{margin-top:auto!important}
 #earthlineSwaleLegend16050{top:12px!important;min-height:32px;flex-wrap:wrap;gap:5px 8px}
 #earthlineAquiferLegend16070{top:52px!important;min-height:28px}
 #earthlineDiagramLegend16080{top:88px!important;min-height:30px}
@@ -421,6 +423,8 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
   #earthlineDiagramLegend16080{top:calc(max(8px,env(safe-area-inset-top)) + 88px)!important;font-size:10px!important;padding:5px 7px}
   #earthlineRail16188 .earthline-launch-rail-btn-16872{position:static!important;inset:auto!important;transform:none!important;width:42px!important;min-width:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;padding:2px!important;font-size:7px!important;letter-spacing:.025em!important}
   #earthlineRail16188 #earthlineLaunchLogin16872{margin-top:auto!important}
+  #earthlineRailContact16512{width:42px!important;min-width:0!important;max-width:42px!important;height:44px!important;min-height:44px!important;max-height:44px!important}
+  #earthlineLaunchFallbackRail16872{left:0!important;width:var(--el-rail-16188)!important;max-width:var(--el-rail-16188)!important}
   #earthlineRail16188 #earthlineLaunchDonate16872,#earthlineRail16188 #earthlineLaunchMerch16872{margin:0!important}
 }
 @media(max-height:600px) and (pointer:coarse) and (min-width:700px){
@@ -457,7 +461,17 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
   },{passive:true});
   const observer=new MutationObserver(()=>{if(phone()&&!manuallyOpened&&root.classList.contains(panelClass))collapse()});
   observer.observe(root,{attributes:true,attributeFilter:['class']});
-  const onReady=()=>setTimeout(collapse,100);
+  function adoptLaunchControls(){
+    const rail=document.getElementById('earthlineRail16188');
+    if(!rail)return;
+    const fallback=document.getElementById('earthlineLaunchFallbackRail16872');
+    for(const id of ['earthlineLaunchLogin16872','earthlineLaunchDonate16872','earthlineLaunchMerch16872']){
+      const b=document.getElementById(id);
+      if(b&&b.parentElement!==rail){b.classList.add('el-rail-control-16188');rail.appendChild(b);}
+    }
+    if(fallback&&!fallback.children.length)fallback.remove();
+  }
+  const onReady=()=>setTimeout(()=>{adoptLaunchControls();collapse()},100);
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',onReady,{once:true});
   else onReady();
   window.addEventListener('pageshow',()=>setTimeout(collapse,0),{passive:true});
