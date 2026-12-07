@@ -382,6 +382,13 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
   const style=document.createElement('style');
   style.id='earthlinePhoneMapVisibilityStyle20261206';
   style.textContent=`
+/* Position existing fixed legends and DATA against the actual desktop map edge. */
+@media (min-width:761px) and (min-height:601px), (min-width:761px) and (pointer:fine){
+  html{--el-legend-left-20261207:calc(var(--el-rail-16188) + 12px)}
+  html.earthline-panel-open-16188{--el-legend-left-20261207:calc(var(--el-rail-16188) + var(--el-panel-16188) + 12px)}
+  html body #earthlineSwaleLegend16050,html body #earthlineAquiferLegend16070,html body #earthlineDiagramLegend16080{left:var(--el-legend-left-20261207)!important;max-width:calc(100vw - var(--el-legend-left-20261207) - 12px)!important;box-sizing:border-box}
+  html:not(.earthline-panel-open-16188) #earthlineRechargeDataShell16488{margin-left:calc(var(--el-rail-16188) + 10px)!important}
+}
 @media ${query}{
   :root{--el-rail-16188:54px;--el-panel-16188:min(330px,calc(100vw - 54px))}
   html.earthline-panel-open-16188 .main{left:var(--el-rail-16188)!important}
@@ -447,6 +454,18 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
   }
   document.addEventListener('click',manualIntent,true);
   document.addEventListener('keydown',manualIntent,true);
+  // Wait until the existing Run handler has received its click before closing the panel.
+  function closeForAnalysis(){
+    if(!phone())return;
+    manuallyOpened=false;
+    const active=document.activeElement;
+    if(active?.closest?.('#earthlinePanel16188'))active.blur?.();
+    setTimeout(collapse,0);
+  }
+  document.addEventListener('click',e=>{
+    if(e.target?.closest?.('#runBtn'))closeForAnalysis();
+  },true);
+  document.addEventListener('earthline:analysis-start',closeForAnalysis,{passive:true});
   document.addEventListener('earthline:analysis-complete',e=>{
     const tier=String(e?.detail?.tier||e?.detail?.mode||'').toLowerCase();
     if(phone()&&['property','regional','focus'].includes(tier)){
@@ -479,5 +498,5 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
   else onReady();
   window.addEventListener('pageshow',()=>setTimeout(collapse,0),{passive:true});
   mq.addEventListener?.('change',()=>{manuallyOpened=false;collapse()});
-  window.EARTHLINE_PHONE_MAP_VISIBILITY_20261128={collapse,phone,version:'2026-12-07-candidate',observer};
+  window.EARTHLINE_PHONE_MAP_VISIBILITY_20261128={collapse,phone,version:'2026-12-07-consolidated',observer};
 })();
