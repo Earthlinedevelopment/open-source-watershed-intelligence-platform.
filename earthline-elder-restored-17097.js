@@ -173,12 +173,12 @@
     const evidenceLabel=!coverageKnown
       ?'Coverage not yet processed for this area'
       :verified&&candidates
-        ?verified+' verified · '+candidates+' candidate display points'
+        ?verified+' verified · '+candidates+' approximate canopy candidates (unverified)'
         :verified
           ?verified+' verified'
           :candidates
-            ?candidates+' candidate display points'
-            :'No Elder Tree display points fall inside this area in the current thinned map subset';
+            ?candidates+' approximate canopy candidates (unverified)'
+            :'No modeled canopy candidates are displayed in this area; absence of candidates does not mean absence of trees';
     return {
       total:features.length,verified,lidar,modeled,legacyCandidate,current,future,outsidePrior,candidates,
       meanConfidence:confN?Math.round(confSum/confN):null,
@@ -244,8 +244,8 @@
   function openElderPopup20261130(f,m){
     const p=f.properties||{},coords=f.geometry?.coordinates||[],verified=isVerified(p),conf=elderConfidence(p);
     if(!Array.isArray(coords)||coords.length<2||!coords.slice(0,2).every(Number.isFinite))return false;
-    const title=verified?'VERIFIED ELDER TREE':classify(p);
-    const confidence=verified?'Verified evidence':(conf==null?'Confidence unavailable':'Confidence '+conf+'%');
+    const title=verified?'VERIFIED ELDER TREE':'POSSIBLE CANOPY AREA · UNVERIFIED';
+    const confidence=verified?'Verified evidence':(conf==null?'Structural ranking unavailable':'Relative canopy-structure rank '+conf+' (not age confidence)');
     const h=p.height_m==null?NaN:Number(p.height_m);
     try{
       earthlineElderVisiblePopup20261130?.remove?.();
@@ -406,7 +406,7 @@
     let el=document.getElementById('earthlineElderTreesGauge17097');
     if(!el){el=document.createElement('div');el.id='earthlineElderTreesGauge17097';el.style.cssText='margin-top:3px;color:#2f5b3c;font:900 10.5px/1.25 "Noto Sans",system-ui,sans-serif;text-align:center;letter-spacing:.1px';wrap.appendChild(el)}
     const pending=elderTierM94()==='property'&&window.EARTHLINE_ELDER_TREE_LAST_17097?.state==='property-pending';
-    el.textContent=pending?'Elder Trees: Finding trees…':'Elder Trees: '+summary.evidenceLabel+(summary.coverageKnown&&summary.partial?' · current Earthline coverage':'');
+    el.textContent=pending?'Canopy screening: analyzing…':'Canopy screening: '+summary.evidenceLabel+(summary.coverageKnown&&summary.partial?' · current Earthline coverage':'');
     return true;
   }
   function propertyCard(summary){
@@ -425,9 +425,9 @@
       const rain=content.querySelector('.earthline-data-rain16488');
       rain?.insertAdjacentElement('afterend',el);
     }
-    el.innerHTML='<b style="color:#254d31">ELDER TREE EVIDENCE</b><br>'+esc(summary.evidenceLabel)+
-      (summary.meanConfidence!=null?'<br>Mean candidate confidence: <b>'+esc(summary.meanConfidence)+'%</b>':'')+
-      '<br><span style="color:#68756b">Displayed candidate counts are the approved thinned map subset; the high-recall structural pool remains the evidence-count owner. Elder Tree Confidence is a local structural-evidence percentile, not probability of age. Elder Trees have zero weight in Recharge Potential.</span>'+
+    el.innerHTML='<b style="color:#254d31">TREE CANOPY SCREENING · UNVERIFIED</b><br>'+esc(summary.evidenceLabel)+
+      (summary.meanConfidence!=null?'<br>Mean relative structural rank: <b>'+esc(summary.meanConfidence)+' / 100</b>':'')+
+      '<br><span style="color:#68756b">These are selected canopy-height-model screening locations, not identified individual trees. Position, identity, age and completeness are unverified; confirm on site. Structural rank is not a probability of age. Elder Trees have zero weight in Recharge Potential.</span>'+
       (summary.coverageKnown&&summary.partial?'<br><span style="color:#7c6240">Counts reflect current Earthline Elder Tree coverage, not a complete natural-population census.</span>':'')+
       (!summary.coverageKnown?'<br><span style="color:#7c6240">No Elder Tree count is reported because this area has not yet been processed into the current Elder V2 evidence coverage.</span>':'');
     return true;
@@ -441,9 +441,9 @@
       const meta=page.querySelector('.el49-cover-meta');
       if(meta)meta.insertAdjacentElement('afterend',el);else page.appendChild(el);
     }
-    el.innerHTML='<b>Elder Tree evidence</b><br>'+esc(summary.evidenceLabel)+
-      (summary.meanConfidence!=null?' · mean candidate confidence '+esc(summary.meanConfidence)+'%':'')+
-      '<br><span style="font-size:10.5px">Displayed candidate counts are the approved thinned map subset; the high-recall structural pool remains the evidence-count owner. Elder Tree Confidence is a local structural-evidence percentile, not probability of age or ancient/veteran status.</span>'+
+    el.innerHTML='<b>Tree canopy screening (approximate; field verification required)</b><br>'+esc(summary.evidenceLabel)+
+      (summary.meanConfidence!=null?' · mean relative structural rank '+esc(summary.meanConfidence)+' / 100':'')+
+      '<br><span style="font-size:10.5px">These markers are an approximate, selected subset of modeled canopy-height detections, not a tree census. Exact positions, identity and age are not verified. Field verification is required; structural rank is not a probability of elder-tree status.</span>'+
       (summary.partial?'<br><span style="font-size:10.5px">Current Earthline coverage is partial; this is not a complete tree census.</span>':'');
     return true;
   }
