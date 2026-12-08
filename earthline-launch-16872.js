@@ -83,8 +83,10 @@ function renderAccount(){const m=modal(),d=t(),q=quota(),create=(m.dataset.mode|
 function syncLanguageFromTarget(target){const sel=target?.closest?.('select#earthlineLanguage16488');if(!sel)return;const code=selectedLanguageM6();if(code===launchLangOverride&&document.documentElement.lang===code)return;launchLangOverride=code;if(document.documentElement.lang!==code)document.documentElement.lang=code;track('language_change',{language:code});renderAccount();scheduleTranslation()}
 function updateQuotaText(){if(document.getElementById('earthlineAccountModal16872'))renderAccount()}
 function openAccount(mode='login'){const m=modal();m.dataset.mode=mode;m.classList.add('open');track(mode==='create'?'account_create_open':'login_open');renderAccount();setTimeout(()=>m.querySelector('input:not([hidden])')?.focus(),40)}
-function donateTarget(){try{return String(window.EARTHLINE_DONATE_URL_16872||localStorage.getItem('earthlineDonateUrl16872')||'https://www.zeffy.com/en-US/donation-form/donate-to-change-lives-25645')}catch(_){return String(window.EARTHLINE_DONATE_URL_16872||'https://www.zeffy.com/en-US/donation-form/donate-to-change-lives-25645')}}
-function donate(){track('donate_click');const u=donateTarget();if(u){window.open(u,'_blank','noopener');return}window.open('donate.html','_blank','noopener')}
+/* Donation checkout is unverified. Use the existing Earthline contact page until
+   an organization-owned payment destination has been confirmed. Ignore stale browser overrides. */
+function donateTarget(){return ''}
+function donate(){track('donate_click');window.location.assign('donate.html')}
 function installRail(){if(document.getElementById('earthlineLaunchLogin16872'))return;const rail=document.getElementById('earthlineRail16188');const contact=document.getElementById('earthlineRailContact16512');const host=rail||contact?.parentElement||document.body;const mk=(id,txt)=>{const b=document.createElement('button');b.id=id;b.type='button';b.className=(rail?'el-rail-control-16188 ':'')+'earthline-launch-rail-btn-16872';b.textContent=txt;b.setAttribute('aria-label',txt);return b};const L=mk('earthlineLaunchLogin16872',t().login),D=mk('earthlineLaunchDonate16872',t().donate),M=mk('earthlineLaunchMerch16872',t().merch);L.onclick=()=>openAccount('login');D.onclick=donate;M.onclick=()=>{track('merch_click');window.open('merchandise.html','_blank','noopener')};if(rail){rail.append(L,D,M)}else if(contact){host.append(L,D,M)}else{const wrap=document.createElement('div');wrap.id='earthlineLaunchFallbackRail16872';wrap.append(L,D,M);document.body.appendChild(wrap)}renderAccount()}
 async function loadConfig(){try{const r=await rawFetch(CONFIG_URL+'?v=16877',{cache:'no-store'});if(!r.ok)throw new Error('config');const j=await r.json();config={...FALLBACK,...j};configReady=true}catch(_){config={...FALLBACK,paidSearchEnabled:false};configReady=true}updateQuotaText()}
 const tq=[];let tt=null,tf=false,analysisStarted=0,sessionStarted=performance.now();
@@ -385,7 +387,7 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
 @media ${query}{
   :root{--el-rail-16188:54px;--el-panel-16188:min(330px,calc(100vw - 54px))}
   html.earthline-panel-open-16188 .main{left:var(--el-rail-16188)!important}
-  #earthlinePanel16188{width:min(420px,calc(100vw - var(--el-rail-16188)))!important;max-width:calc(100vw - var(--el-rail-16188));box-sizing:border-box}
+  #earthlinePanel16188{width:var(--el-panel-16188)!important;max-width:calc(100vw - var(--el-rail-16188));box-sizing:border-box}
   html:not(.earthline-panel-open-16188) #earthlinePanel16188{visibility:hidden!important;pointer-events:none!important}
   #earthlineRail16188{box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom));gap:8px}
   #earthlineRail16188 .el-rail-control-16188{flex-shrink:0;width:42px;height:44px;box-sizing:border-box}
@@ -407,6 +409,15 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
   max-width:calc(100% - var(--el-map-chrome-left) - 12px)!important;
 }
 #earthlineRail16188{box-sizing:border-box}
+/* Use one compact, legible treatment for existing launch controls on desktop and mobile. */
+#earthlineRail16188 .earthline-launch-rail-btn-16872,#earthlineLaunchFallbackRail16872 .earthline-launch-rail-btn-16872{
+  box-sizing:border-box!important;display:block;flex:0 0 auto!important;
+  width:46px!important;min-width:0!important;max-width:100%!important;
+  height:46px!important;min-height:44px!important;padding:2px!important;
+  font:800 9px/1.15 system-ui,sans-serif!important;letter-spacing:0!important;
+  text-align:center!important;white-space:nowrap!important;word-break:normal!important;
+  overflow-wrap:normal!important;overflow:hidden!important;text-overflow:ellipsis!important;
+}
 #earthlineRail16188 #earthlineLaunchLogin16872{margin-top:auto!important}
 #earthlineSwaleLegend16050{top:12px!important;min-height:32px;flex-wrap:wrap;gap:5px 8px}
 #earthlineAquiferLegend16070{top:52px!important;min-height:28px}
@@ -421,7 +432,7 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
   #earthlineSwaleLegend16050 .el-dot{width:9px;height:9px}
   #earthlineAquiferLegend16070{top:calc(max(8px,env(safe-area-inset-top)) + 48px)!important;font-size:10px!important;padding:5px 7px}
   #earthlineDiagramLegend16080{top:calc(max(8px,env(safe-area-inset-top)) + 88px)!important;font-size:10px!important;padding:5px 7px}
-  #earthlineRail16188 .earthline-launch-rail-btn-16872{position:static!important;inset:auto!important;transform:none!important;width:42px!important;min-width:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;padding:2px!important;font-size:7px!important;letter-spacing:.025em!important}
+  #earthlineRail16188 .earthline-launch-rail-btn-16872,#earthlineLaunchFallbackRail16872 .earthline-launch-rail-btn-16872{position:static!important;inset:auto!important;transform:none!important;width:42px!important;min-width:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;padding:2px!important;font-size:8px!important;letter-spacing:0!important}
   #earthlineRail16188 #earthlineLaunchLogin16872{margin-top:auto!important}
   #earthlineRailContact16512{width:42px!important;min-width:0!important;max-width:42px!important;height:44px!important;min-height:44px!important;max-height:44px!important}
   #earthlineLaunchFallbackRail16872{left:0!important;width:var(--el-rail-16188)!important;max-width:var(--el-rail-16188)!important}
@@ -451,8 +462,9 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
   document.addEventListener('click',manualIntent,true);
   document.addEventListener('keydown',manualIntent,true);
   document.addEventListener('earthline:analysis-complete',e=>{
-    const tier=String(e?.detail?.tier||e?.detail?.mode||'').toLowerCase();
-    if(phone()&&['property','regional','focus'].includes(tier)){
+    // This event is emitted by the existing canonical publication owners.
+    // Do not leave the map covered for alternative valid regional tier names.
+    if(phone()){
       manuallyOpened=false;
       const active=document.activeElement;
       if(active?.closest?.('#earthlinePanel16188'))active.blur?.();
@@ -476,5 +488,5 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
   else onReady();
   window.addEventListener('pageshow',()=>setTimeout(collapse,0),{passive:true});
   mq.addEventListener?.('change',()=>{manuallyOpened=false;collapse()});
-  window.EARTHLINE_PHONE_MAP_VISIBILITY_20261128={collapse,phone,version:'2026-12-07',observer};
+  window.EARTHLINE_PHONE_MAP_VISIBILITY_20261128={collapse,phone,version:'2026-12-08-candidate',observer};
 })();
