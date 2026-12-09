@@ -386,6 +386,13 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
   :root{--el-rail-16188:54px;--el-panel-16188:min(330px,calc(100vw - 54px))}
   html.earthline-panel-open-16188 .main{left:var(--el-rail-16188)!important}
   #earthlinePanel16188{width:min(420px,calc(100vw - var(--el-rail-16188)))!important;max-width:calc(100vw - var(--el-rail-16188));box-sizing:border-box}
+   /* 2026-12-09: map-first responsive viewport, no old stacked desktop grid. */
+   html,body{height:100%!important;overflow:hidden!important}
+   .main,html.earthline-panel-open-16188 .main{position:fixed!important;top:0!important;bottom:0!important;left:54px!important;right:0!important;width:calc(100vw - 54px)!important;height:100dvh!important;min-height:0!important;display:block!important;padding:0!important;overflow:hidden!important}
+   .main>.center,.main .center{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;margin:0!important}
+   #mapboxBase,#mapboxBase .mapboxgl-map,#mapboxBase .mapboxgl-canvas-container,#mapboxBase .mapboxgl-canvas{width:100%!important;height:100%!important;max-width:none!important}
+   #earthlinePanel16188{z-index:2200!important}
+
   html:not(.earthline-panel-open-16188) #earthlinePanel16188{visibility:hidden!important;pointer-events:none!important}
   #earthlineRail16188{box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom));gap:8px}
   #earthlineRail16188 .el-rail-control-16188{flex-shrink:0;width:42px;height:44px;box-sizing:border-box}
