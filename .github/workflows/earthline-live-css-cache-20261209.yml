@@ -1,0 +1,41 @@
+name: Earthline CSS cache correction 20261209
+on:
+  push:
+    branches: [pages-live]
+    paths: [.github/workflows/earthline-live-css-cache-20261209.yml]
+permissions:
+  contents: write
+concurrency:
+  group: earthline-css-cache-correction-20261209
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - name: Fail-closed update of approved CSS link only
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          css = Path('earthline-launch-16872.css').read_text()
+          assert 'EARTHLINE 2026-12-09 rail label regression correction' in css
+          p = Path('index.html')
+          before = p.read_bytes()
+          old = b'earthline-launch-16872.css?v=20261209-290d021c'
+          new = b'earthline-launch-16872.css?v=20261209-3c922d7'
+          assert before.count(old) == 1 and new not in before, 'Unexpected production source: no change'
+          after = before.replace(old, new)
+          assert after.replace(new, old) == before
+          p.write_bytes(after)
+          PY
+          git diff --check
+          test "$(git diff --name-only)" = index.html
+          git config user.name "Earthline release maintenance"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "fix(live): bust cached CSS after rail display repair"
+          git push origin HEAD:pages-live
