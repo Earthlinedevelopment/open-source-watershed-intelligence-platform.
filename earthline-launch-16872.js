@@ -485,3 +485,34 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
   mq.addEventListener?.('change',()=>{manuallyOpened=false;collapse()});
   window.EARTHLINE_PHONE_MAP_VISIBILITY_20261128={collapse,phone,version:'2026-12-07',observer};
 })();
+
+/* 2026-12-09 — Harden existing phone drawer lifecycle; no new map/science ownership. */
+(function earthlinePhoneDrawerStartup20261209(){
+ 'use strict';
+ const phone=()=>window.matchMedia('(max-width:760px)').matches;
+ let userOpened=false;
+ function closeOnStartup(){
+  if(!phone()||userOpened)return;
+  const root=document.documentElement;
+  if(!root.classList.contains('earthline-panel-open-16188'))return;
+  root.classList.remove('earthline-panel-open-16188');
+  document.getElementById('earthlineRailSearch16188')?.classList.remove('active');
+  try{(window.earthlineMap||(typeof earthlineMap!=='undefined'?earthlineMap:null))?.resize?.()}catch(_){}
+ }
+ document.addEventListener('pointerdown',e=>{
+  if(!phone())return;
+  if(e.target?.closest?.('#earthlineRailSearch16188'))userOpened=!document.documentElement.classList.contains('earthline-panel-open-16188');
+  if(e.target?.closest?.('#earthlinePanelClose16188'))userOpened=false;
+ },true);
+ document.addEventListener('keydown',e=>{
+  if(!phone()||!['Enter',' '].includes(e.key))return;
+  if(e.target?.closest?.('#earthlineRailSearch16188'))userOpened=!document.documentElement.classList.contains('earthline-panel-open-16188');
+  if(e.target?.closest?.('#earthlinePanelClose16188'))userOpened=false;
+ },true);
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(closeOnStartup,0),{once:true});
+ else setTimeout(closeOnStartup,0);
+ window.addEventListener('load',closeOnStartup,{once:true});
+ window.addEventListener('pageshow',closeOnStartup,{passive:true});
+ document.addEventListener('earthline:analysis-complete',()=>{userOpened=false;closeOnStartup()},{passive:true});
+ window.EARTHLINE_PHONE_DRAWER_STARTUP_20261209={closeOnStartup,phone};
+})();
