@@ -471,7 +471,7 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
     }
     if(fallback&&!fallback.children.length)fallback.remove();
   }
-  const onReady=()=>setTimeout(()=>{adoptLaunchControls();collapse()},100);
+  const onReady=()=>{setTimeout(()=>{adoptLaunchControls();collapse()},100);setTimeout(()=>{adoptLaunchControls();collapse()},1200);};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',onReady,{once:true});
   else onReady();
   window.addEventListener('pageshow',()=>setTimeout(collapse,0),{passive:true});
