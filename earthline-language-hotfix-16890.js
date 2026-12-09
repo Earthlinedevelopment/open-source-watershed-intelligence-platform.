@@ -52,12 +52,3 @@ function boot(){
 window.earthlineLanguageOwner16890=Object.freeze({build:'EARTHLINE 16908',rule:'language pulldown options visible: Eng, Thai, Vietnamese, Laotian'});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
-
-/* 2026-12-09 mobile map-first fix: presentation only; desktop, hydrology, logo and orb untouched. */
-(function(){
-  if(document.getElementById('earthlineMobileMapFirst20261209'))return;
-  const style=document.createElement('style');
-  style.id='earthlineMobileMapFirst20261209';
-  style.textContent="@media screen and (max-width:900px){html,body{max-width:100%;overflow-x:hidden!important}.main{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(420px,72dvh) auto auto!important;height:auto!important;min-height:0!important;overflow:visible!important;align-items:stretch!important}.main>.center{grid-column:1!important;grid-row:1!important;min-width:0!important;height:72dvh!important;min-height:420px!important;overflow:hidden!important}.main>.lp{grid-column:1!important;grid-row:2!important;min-width:0!important;height:auto!important;max-height:none!important;overflow:visible!important}.main>.rp{grid-column:1!important;grid-row:3!important;min-width:0!important;height:auto!important;max-height:none!important;overflow:visible!important}.main>.center .map-area{height:100%!important;min-height:0!important}.topbar,.topbar .searchwrap{max-width:100%!important;min-width:0!important}.topbar .searchbox.grow{min-width:0!important}}@media screen and (max-width:560px){.main{grid-template-rows:minmax(390px,68dvh) auto auto!important;padding:5px!important}.main>.center{height:68dvh!important;min-height:390px!important}}";
-  document.head.appendChild(style);
-})();
