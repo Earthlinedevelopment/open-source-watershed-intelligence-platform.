@@ -20,19 +20,29 @@ jobs:
       - name: Guard production source and change only the mobile asset URL
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = c1c522e8776691c80d09cdac7e1cd1ec9069bbf4
-          test "$(git rev-parse HEAD:index.html)" = cbe5cb610dae75b0b15f52af8a18f59969e9cbb6
-          test "$(git rev-parse HEAD:earthline-launch-16872.js)" = c236735725a40e7ddef7467f8b855fdaffd38cd4
+          test "$(git rev-parse HEAD^)" = 290d021c5abf7334a54a6f506fa8b0f51cf0d28d
+          test "$(git rev-parse HEAD:index.html)" = 6a4c47652cc1a8c23a175185e45082d75d359683
+          test "$(git rev-parse HEAD:earthline-launch-16872.js)" = 91ce981cd3c0c52a7b76d87ce73b52d23e6dee47
           node --check earthline-launch-16872.js
           python3 - <<'PY'
           from pathlib import Path
           p = Path('index.html')
           src = p.read_bytes()
-          old = b'src="earthline-launch-16872.js?v=20261128-map-first"'
-          new = b'src="earthline-launch-16872.js?v=20261206-map-first"'
-          assert src.count(old) == 1 and new not in src
-          changed = src.replace(old, new)
-          assert changed.replace(new, old) == src
+          changes = [
+              (b'earthline-launch-16872.js?v=20261206-map-first', b'earthline-launch-16872.js?v=20261209-290d021c'),
+              (b'earthline-launch-16872.css?v=16872', b'earthline-launch-16872.css?v=20261209-290d021c'),
+              (b'earthline-language-hotfix-16890.js"', b'earthline-language-hotfix-16890.js?v=20261209-ab000d8f"'),
+          ]
+          changed = src
+          for old, new in changes:
+              assert changed.count(old) == 1 and new not in changed
+              changed = changed.replace(old, new)
+          for old, new in reversed(changes):
+              changed = changed.replace(new, old)
+          assert changed == src
+          changed = src
+          for old, new in changes:
+              changed = changed.replace(old, new)
           p.write_bytes(changed)
           PY
           git diff --check
@@ -40,5 +50,5 @@ jobs:
           git config user.name "Earthline release maintenance"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          git commit -m "fix(live): invalidate stale mobile map-first script cache"
+          git commit -m "fix(live): refresh JS CSS and language asset versions"
           git push origin HEAD:pages-live
