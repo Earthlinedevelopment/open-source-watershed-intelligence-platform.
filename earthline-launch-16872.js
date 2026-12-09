@@ -422,6 +422,14 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
   #earthlineAquiferLegend16070{top:calc(max(8px,env(safe-area-inset-top)) + 48px)!important;font-size:10px!important;padding:5px 7px}
   #earthlineDiagramLegend16080{top:calc(max(8px,env(safe-area-inset-top)) + 88px)!important;font-size:10px!important;padding:5px 7px}
   #earthlineRail16188 .earthline-launch-rail-btn-16872{position:static!important;inset:auto!important;transform:none!important;width:42px!important;min-width:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;padding:2px!important;font-size:7px!important;letter-spacing:.025em!important}
+  /* Preserve compact three-button rail labels without splitting words. */
+  #earthlineRail16188 .earthline-launch-rail-btn-16872{
+    font:700 8px/1.12 "Noto Sans",Arial,sans-serif!important;
+    white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important;
+    text-align:center!important;letter-spacing:0!important;
+    display:flex!important;align-items:center!important;justify-content:center!important;
+    overflow:hidden!important;
+  }
   #earthlineRail16188 #earthlineLaunchLogin16872{margin-top:auto!important}
   #earthlineRailContact16512{width:42px!important;min-width:0!important;max-width:42px!important;height:44px!important;min-height:44px!important;max-height:44px!important}
   #earthlineLaunchFallbackRail16872{left:0!important;width:var(--el-rail-16188)!important;max-width:var(--el-rail-16188)!important}
