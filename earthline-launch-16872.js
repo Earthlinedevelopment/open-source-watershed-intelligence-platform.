@@ -435,6 +435,24 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
   #earthlineLaunchFallbackRail16872{left:0!important;width:var(--el-rail-16188)!important;max-width:var(--el-rail-16188)!important}
   #earthlineRail16188 #earthlineLaunchDonate16872,#earthlineRail16188 #earthlineLaunchMerch16872{margin:0!important}
 }
+/* The legacy Support / Documentation dialog must sit ABOVE the rail, panel and legends. */
+#modalBg.open{
+  position:fixed!important;inset:0!important;
+  z-index:2147483000!important;
+  background:rgba(3,8,15,.96)!important;
+  align-items:center!important;justify-content:center!important;
+  box-sizing:border-box!important;
+  padding:clamp(8px,2vw,24px)!important;
+}
+#modalBg.open>.modal{
+  position:relative!important;z-index:1!important;
+  max-width:min(880px,calc(100vw - 16px))!important;
+  max-height:calc(100dvh - 16px)!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+  background:#101b29!important;
+}
+#modalBg.open #modalBody{overflow:auto!important;overflow-wrap:anywhere!important;min-width:0!important}
 @media(max-height:600px) and (pointer:coarse) and (min-width:700px){
   #earthlineSwaleLegend16050{max-width:240px!important}
   #earthlineAquiferLegend16070{left:calc(var(--el-map-chrome-left) + 248px)!important;top:8px!important;max-width:calc(100% - var(--el-map-chrome-left) - 310px)!important}
