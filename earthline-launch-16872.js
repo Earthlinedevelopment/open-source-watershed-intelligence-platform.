@@ -383,19 +383,19 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
   style.id='earthlinePhoneMapVisibilityStyle20261206';
   style.textContent=`
 @media ${query}{
-  :root{--el-rail-16188:54px;--el-panel-16188:min(330px,calc(100vw - 54px))}
+  :root{--el-rail-16188:60px;--el-panel-16188:min(330px,calc(100vw - 60px))}
   html.earthline-panel-open-16188 .main{left:var(--el-rail-16188)!important}
   #earthlinePanel16188{width:min(420px,calc(100vw - var(--el-rail-16188)))!important;max-width:calc(100vw - var(--el-rail-16188));box-sizing:border-box}
    /* 2026-12-09: map-first responsive viewport, no old stacked desktop grid. */
    html,body{height:100%!important;overflow:hidden!important}
-   .main,html.earthline-panel-open-16188 .main{position:fixed!important;top:0!important;bottom:0!important;left:54px!important;right:0!important;width:calc(100vw - 54px)!important;height:100dvh!important;min-height:0!important;display:block!important;padding:0!important;overflow:hidden!important}
+   .main,html.earthline-panel-open-16188 .main{position:fixed!important;top:0!important;bottom:0!important;left:60px!important;right:0!important;width:calc(100vw - 60px)!important;height:100dvh!important;min-height:0!important;display:block!important;padding:0!important;overflow:hidden!important}
    .main>.center,.main .center{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;margin:0!important}
    #mapboxBase,#mapboxBase .mapboxgl-map,#mapboxBase .mapboxgl-canvas-container,#mapboxBase .mapboxgl-canvas{width:100%!important;height:100%!important;max-width:none!important}
    #earthlinePanel16188{z-index:2200!important}
 
   html:not(.earthline-panel-open-16188) #earthlinePanel16188{visibility:hidden!important;pointer-events:none!important}
   #earthlineRail16188{box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom));gap:8px}
-  #earthlineRail16188 .el-rail-control-16188{flex-shrink:0;width:42px;height:44px;box-sizing:border-box}
+  #earthlineRail16188 .el-rail-control-16188{flex-shrink:0;width:52px;height:48px;box-sizing:border-box}
   #earthlinePanelBody16188{padding:0 12px max(26px,env(safe-area-inset-bottom));overscroll-behavior:contain}
   #earthlinePanelClose16188{width:44px;height:44px;right:8px;top:max(6px,env(safe-area-inset-top))}
   #earthlinePanelHeader16188{height:max(48px,calc(env(safe-area-inset-top) + 48px));min-height:max(48px,calc(env(safe-area-inset-top) + 48px))}
@@ -421,16 +421,16 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
 #earthlineAquiferLegend16070 .el-aquifer-shape,#earthlineDiagramLegend16080 .el-diagram-icon,#earthlineSwaleLegend16050 .el-dot{flex-shrink:0}
 #earthlineAquiferLegend16070 span:last-child{white-space:normal;overflow-wrap:anywhere;line-height:1.2}
 @media ${query}{
-  html,html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,54px) + 8px)}
+  html,html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,60px) + 8px)}
   #earthlineSwaleLegend16050{top:max(8px,env(safe-area-inset-top))!important;max-width:calc(100% - var(--el-map-chrome-left) - 54px)!important;font-size:10px!important;gap:4px 7px;padding:5px 7px;min-height:30px}
   #earthlineSwaleLegend16050 strong{display:none!important}
   #earthlineSwaleLegend16050 .el-grade{gap:4px}
   #earthlineSwaleLegend16050 .el-dot{width:9px;height:9px}
   #earthlineAquiferLegend16070{top:calc(max(8px,env(safe-area-inset-top)) + 48px)!important;font-size:10px!important;padding:5px 7px}
   #earthlineDiagramLegend16080{top:calc(max(8px,env(safe-area-inset-top)) + 88px)!important;font-size:10px!important;padding:5px 7px}
-  #earthlineRail16188 .earthline-launch-rail-btn-16872{position:static!important;inset:auto!important;transform:none!important;width:42px!important;min-width:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;padding:2px!important;font-size:7px!important;letter-spacing:.025em!important}
+  #earthlineRail16188 .earthline-launch-rail-btn-16872{position:static!important;inset:auto!important;transform:none!important;width:52px!important;min-width:52px!important;max-width:52px!important;height:48px!important;min-height:48px!important;padding:4px 2px!important;font-size:10px!important;letter-spacing:.025em!important}
   #earthlineRail16188 #earthlineLaunchLogin16872{margin-top:auto!important}
-  #earthlineRailContact16512{width:42px!important;min-width:0!important;max-width:42px!important;height:44px!important;min-height:44px!important;max-height:44px!important}
+  #earthlineRailContact16512{width:52px!important;min-width:52px!important;max-width:52px!important;height:48px!important;min-height:48px!important;max-height:48px!important}
   #earthlineLaunchFallbackRail16872{left:0!important;width:var(--el-rail-16188)!important;max-width:var(--el-rail-16188)!important}
   #earthlineRail16188 #earthlineLaunchDonate16872,#earthlineRail16188 #earthlineLaunchMerch16872{margin:0!important}
 }
@@ -484,35 +484,4 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
   window.addEventListener('pageshow',()=>setTimeout(collapse,0),{passive:true});
   mq.addEventListener?.('change',()=>{manuallyOpened=false;collapse()});
   window.EARTHLINE_PHONE_MAP_VISIBILITY_20261128={collapse,phone,version:'2026-12-07',observer};
-})();
-
-/* 2026-12-09 — Harden existing phone drawer lifecycle; no new map/science ownership. */
-(function earthlinePhoneDrawerStartup20261209(){
- 'use strict';
- const phone=()=>window.matchMedia('(max-width:760px)').matches;
- let userOpened=false;
- function closeOnStartup(){
-  if(!phone()||userOpened)return;
-  const root=document.documentElement;
-  if(!root.classList.contains('earthline-panel-open-16188'))return;
-  root.classList.remove('earthline-panel-open-16188');
-  document.getElementById('earthlineRailSearch16188')?.classList.remove('active');
-  try{(window.earthlineMap||(typeof earthlineMap!=='undefined'?earthlineMap:null))?.resize?.()}catch(_){}
- }
- document.addEventListener('pointerdown',e=>{
-  if(!phone())return;
-  if(e.target?.closest?.('#earthlineRailSearch16188'))userOpened=!document.documentElement.classList.contains('earthline-panel-open-16188');
-  if(e.target?.closest?.('#earthlinePanelClose16188'))userOpened=false;
- },true);
- document.addEventListener('keydown',e=>{
-  if(!phone()||!['Enter',' '].includes(e.key))return;
-  if(e.target?.closest?.('#earthlineRailSearch16188'))userOpened=!document.documentElement.classList.contains('earthline-panel-open-16188');
-  if(e.target?.closest?.('#earthlinePanelClose16188'))userOpened=false;
- },true);
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(closeOnStartup,0),{once:true});
- else setTimeout(closeOnStartup,0);
- window.addEventListener('load',closeOnStartup,{once:true});
- window.addEventListener('pageshow',closeOnStartup,{passive:true});
- document.addEventListener('earthline:analysis-complete',()=>{userOpened=false;closeOnStartup()},{passive:true});
- window.EARTHLINE_PHONE_DRAWER_STARTUP_20261209={closeOnStartup,phone};
 })();
