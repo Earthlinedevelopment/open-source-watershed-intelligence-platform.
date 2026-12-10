@@ -80,3 +80,60 @@
   html:not(.earthline-panel-open-16188) #earthlinePanel16188{transform:translateX(-105%)!important}
   html.earthline-panel-open-16188 #earthlinePanel16188{transform:translateX(0)!important}
 }
+
+
+/* EARTHLINE MOBILE MAP-FIRST REPAIR 20261210
+   Constrains open analysis drawer to a usable bottom sheet, keeping map visible.
+   No map layers, swale engine, logo, orb, or desktop analysis behavior modified. */
+@media (max-width:760px), (max-height:600px) and (pointer:coarse) {
+  #earthlineRail16188{
+    position:fixed!important;left:0!important;top:0!important;bottom:0!important;
+    z-index:2200!important;width:60px!important;min-width:60px!important;
+    max-width:60px!important;display:flex!important;flex-direction:column!important;
+    align-items:center!important;overflow-y:auto!important;overflow-x:hidden!important;
+    box-sizing:border-box!important;padding:8px 4px calc(18px + env(safe-area-inset-bottom))!important;
+  }
+  #earthlineRail16188 .el-rail-control-16188,
+  #earthlineRail16188 .earthline-launch-rail-btn-16872,
+  #earthlineRail16188 #earthlineRailContact16512{
+    width:50px!important;min-width:50px!important;max-width:50px!important;
+    min-height:48px!important;height:auto!important;max-height:none!important;
+    font-size:10px!important;line-height:1.15!important;white-space:normal!important;
+    overflow-wrap:normal!important;word-break:normal!important;
+    flex-shrink:0!important;
+  }
+  html body .main,html.earthline-panel-open-16188 body .main{
+    position:fixed!important;top:0!important;bottom:0!important;left:60px!important;
+    right:0!important;width:calc(100vw - 60px)!important;height:100dvh!important;
+    display:block!important;visibility:visible!important;
+    margin:0!important;padding:0!important;
+  }
+  #earthlinePanel16188{
+    position:fixed!important;left:60px!important;right:0!important;top:auto!important;
+    bottom:0!important;width:calc(100vw - 60px)!important;
+    max-width:calc(100vw - 60px)!important;
+    height:min(44dvh,420px)!important;max-height:44dvh!important;min-height:0!important;
+    display:flex!important;flex-direction:column!important;visibility:visible!important;
+    z-index:2300!important;border-radius:16px 16px 0 0!important;
+    box-shadow:0 -8px 30px rgba(0,0,0,.3)!important;
+    transition:transform .2s ease!important;
+  }
+  html:not(.earthline-panel-open-16188) #earthlinePanel16188{
+    transform:translateY(110%)!important;pointer-events:none!important;
+  }
+  html.earthline-panel-open-16188 #earthlinePanel16188{
+    transform:translateY(0)!important;pointer-events:auto!important;
+  }
+  #earthlinePanelHeader16188{flex:0 0 auto!important;min-height:48px!important}
+  #earthlinePanelBody16188{
+    flex:1 1 auto!important;min-height:0!important;
+    overflow:auto!important;-webkit-overflow-scrolling:touch!important;
+    padding-bottom:calc(22px + env(safe-area-inset-bottom))!important;
+  }
+  #earthlinePanelClose16188{
+    width:44px!important;height:44px!important;display:grid!important;
+    visibility:visible!important;pointer-events:auto!important;
+  }
+  #earthlineSearchSlot16188 input{font-size:16px!important}
+  #earthlineSearchSlot16188 #runBtn{min-height:44px!important;font-size:14px!important}
+}
