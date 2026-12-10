@@ -1,12 +1,13 @@
-name: Earthline CSS cache correction 20261209
+name: Earthline live CSS refresh
 on:
   push:
     branches: [pages-live]
-    paths: [.github/workflows/earthline-live-css-cache-20261209.yml]
+    paths:
+      - earthline-launch-16872.css
 permissions:
   contents: write
 concurrency:
-  group: earthline-css-cache-correction-20261209
+  group: earthline-css-refresh
   cancel-in-progress: false
 jobs:
   refresh:
@@ -16,27 +17,29 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: pages-live
-      - name: Fail-closed update of approved CSS link only
+      - name: Update only the stylesheet cache key
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          css = Path('earthline-launch-16872.css').read_text()
-          assert 'EARTHLINE 2026-12-09 rail label regression correction' in css
+          import hashlib, re
+          css = Path('earthline-launch-16872.css').read_bytes()
+          assert b'EARTHLINE MOBILE MAP-FIRST REPAIR 20261210' in css
           p = Path('index.html')
           before = p.read_bytes()
-          old = b'earthline-launch-16872.js?v=20261209-290d021c'
-          new = b'earthline-launch-16872.js?v=20261210-07b43237'
-          assert before.count(old) == 1 and new not in before, 'Unexpected production source: no change'
-          after = before.replace(old, new)
-          assert after.replace(new, old) == before
-          assert after.count(b'earthline-launch-16872.css?v=20261210-bfb0156f') == 1
+          pat = rb'earthline-launch-16872\\.css\\?v=[A-Za-z0-9_-]+'
+          matches = re.findall(pat, before)
+          assert len(matches) == 1, f'Unexpected CSS links: {len(matches)}'
+          fresh = b'earthline-launch-16872.css?v=mobile-' + hashlib.sha256(css).hexdigest()[:12].encode()
+          after = before.replace(matches[0], fresh)
+          assert after.replace(fresh, matches[0]) == before
           p.write_bytes(after)
           PY
+          if git diff --quiet -- index.html; then exit 0; fi
           git diff --check
           test "$(git diff --name-only)" = index.html
           git config user.name "Earthline release maintenance"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          git commit -m "fix(live): bust cached CSS after rail display repair"
+          git commit -m "fix(live): publish updated mobile CSS cache key"
           git push origin HEAD:pages-live
