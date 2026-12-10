@@ -27,7 +27,7 @@ jobs:
           assert b'EARTHLINE MOBILE MAP-FIRST REPAIR 20261210' in css
           p = Path('index.html')
           before = p.read_bytes()
-          pat = rb'earthline-launch-16872\\.css\\?v=[A-Za-z0-9_-]+'
+          pat = rb'earthline-launch-16872[.]css[?]v=[A-Za-z0-9_-]+'
           matches = re.findall(pat, before)
           assert len(matches) == 1, f'Unexpected CSS links: {len(matches)}'
           fresh = b'earthline-launch-16872.css?v=mobile-' + hashlib.sha256(css).hexdigest()[:12].encode()
