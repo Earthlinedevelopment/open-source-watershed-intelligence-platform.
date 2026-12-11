@@ -96,7 +96,7 @@
           all.push(copy);
         }
       }
-      state.manifest=manifest;state.all=all;state.loaded=true;
+      state.manifest=manifest;state.all=all.filter(f=>elderCohort(f.properties||{})!=='FUTURE_ELDER_CANDIDATE');state.loaded=true;
       return state;
     })().finally(()=>{state.loading=null});
     return state.loading;
@@ -578,7 +578,7 @@
     const promise=new Promise((resolve,reject)=>state.dynamic.pending.set(id,{resolve,reject}))
       .then(result=>{
         if(state.dynamic.key!==requestKey)return null;
-        const features=(result?.features||[]).map(f=>({
+        const features=(result?.features||[]).filter(f=>elderCohort(f.properties||{})!=='FUTURE_ELDER_CANDIDATE').map(f=>({
           type:'Feature',geometry:f.geometry,
           properties:Object.assign({},f.properties||{},{
             elder_dataset_id:'dynamic-property-17130',
