@@ -391,7 +391,26 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
    .main,html.earthline-panel-open-16188 .main{position:fixed!important;top:0!important;bottom:0!important;left:60px!important;right:0!important;width:calc(100vw - 60px)!important;height:100dvh!important;min-height:0!important;display:block!important;padding:0!important;overflow:hidden!important}
    .main>.center,.main .center{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;margin:0!important}
    #mapboxBase,#mapboxBase .mapboxgl-map,#mapboxBase .mapboxgl-canvas-container,#mapboxBase .mapboxgl-canvas{width:100%!important;height:100%!important;max-width:none!important}
-   #earthlinePanel16188{z-index:2200!important}
+   /* 2026-12-10: resolve inline-stylesheet precedence. The live phone panel is a bottom sheet,
+     not the old full-height sidebar. Its map stays usable when search is open. */
+  #earthlinePanel16188{
+    position:fixed!important;top:auto!important;bottom:0!important;left:60px!important;right:0!important;
+    width:calc(100vw - 60px)!important;max-width:calc(100vw - 60px)!important;
+    height:min(42dvh,420px)!important;max-height:42dvh!important;min-height:0!important;
+    display:flex!important;flex-direction:column!important;overflow:hidden!important;
+    border-radius:16px 16px 0 0!important;z-index:2300!important;
+    transition:transform .2s ease!important;
+    box-shadow:0 -8px 30px rgba(0,0,0,.3)!important;
+  }
+  html.earthline-panel-open-16188 #earthlinePanel16188{
+    transform:translateY(0)!important;visibility:visible!important;pointer-events:auto!important;
+  }
+  html:not(.earthline-panel-open-16188) #earthlinePanel16188{
+    transform:translateY(110%)!important;visibility:hidden!important;pointer-events:none!important;
+  }
+  #earthlinePanelBody16188{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important}
+  #earthlinePanelHeader16188{flex:0 0 auto!important;min-height:48px!important}
+
 
   html:not(.earthline-panel-open-16188) #earthlinePanel16188{visibility:hidden!important;pointer-events:none!important}
   #earthlineRail16188{box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom));gap:8px}
