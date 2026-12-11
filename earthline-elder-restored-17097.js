@@ -18,6 +18,7 @@
   function isLidar(p){return /LIDAR/i.test(String(p?.record_class||''))||/LIDAR/i.test(String(p?.source_class||''))||/LIDAR/i.test(String(p?.source_name||''))}
   function elderCohort(p){return String(p?.elder_cohort||'').trim().toUpperCase()}
   function isLegacyCandidate(p){return String(p?.record_class||'').toUpperCase()==='ELDER_TREE_CANDIDATE'&&!p?.science_baseline}
+  function isDisplayedElder(f){return elderCohort(f?.properties||{})!=='FUTURE_ELDER_CANDIDATE' && String(f?.properties?.record_class||'').toUpperCase()!=='FUTURE_ELDER_CANDIDATE'}
   function classify(p){
     if(isVerified(p))return 'VERIFIED ELDER TREE';
     if(isLidar(p))return 'LIDAR-CONFIRMED CANDIDATE';
@@ -350,7 +351,7 @@
   }
   function publishMap(features){
     const m=map();if(!m||!m.getStyle?.())return false;
-    const fc={type:'FeatureCollection',features};
+    const fc={type:'FeatureCollection',features:features.filter(isDisplayedElder)};
     try{
       ensureElderPinImages(m);
       let src=m.getSource?.(SOURCE);
@@ -659,7 +660,7 @@
         return null;
       }
       if(!dynamic||elderTierM94()!=='property'||propertyRunIdentity17166(propertyBounds17166())!==runIdentity)return null;
-      state.active=dynamic.features||[];
+      state.active=(dynamic.features||[]).filter(isDisplayedElder);
       const coverage={known:true,datasetIds:['dynamic-property-17130'],complete:false,dynamic:true,candidatePoolCount:Number(dynamic?.earthline?.candidate_pool_count||0)};
       state.lastSummary=summarize(state.active,coverage);
       const mapPublished=publishMap(state.active);
@@ -697,9 +698,9 @@
       const dynamic=await dynamicPropertyEvidence(false);
       if(epoch!==regionalRefreshEpochM94||elderTierM94()==='property')return null;
       if(dynamic){
-        state.active=dynamic.features||[];
+        state.active=(dynamic.features||[]).filter(isDisplayedElder);
         coverage={known:true,datasetIds:['dynamic-property-17130'],complete:false,dynamic:true,candidatePoolCount:Number(dynamic?.earthline?.candidate_pool_count||0)};
-      }else state.active=activeFeatures();
+      }else state.active=activeFeatures().filter(isDisplayedElder);
       state.lastSummary=summarize(state.active,coverage);
       const mapPublished=publishMap(state.active);
       if(!mapPublished){
@@ -748,7 +749,7 @@
     if(!state.loaded||!Array.isArray(state.all))return false;
     const datasets=(state.manifest?.datasets||[]).filter(d=>datasetCoversBounds(d,b));
     const coverage={known:datasets.length>0,datasetIds:datasets.map(d=>d.id||d.path||''),complete:false};
-    const features=state.all.filter(f=>inBounds(f,b));
+    const features=state.all.filter(f=>inBounds(f,b)&&isDisplayedElder(f));
     state.active=features;state.lastSummary=summarize(features,coverage);
     const mapPublished=publishMap(features);
     if(!mapPublished)deferMapRetryM94(identity);
