@@ -459,7 +459,59 @@ html.earthline-panel-open-16188{--el-map-chrome-left:calc(var(--el-rail-16188,62
   #earthlineDiagramLegend16080{top:48px!important}
 }
 `;
+  /* Single authoritative mobile viewport and drawer override. Earlier legacy
+     inline styles must not be allowed to restore the desktop grid on phones. */
+  style.textContent+=`
+@media (max-width:760px), (max-height:600px) and (pointer:coarse) {
+  html,body { width:100%!important; height:100%!important; min-height:0!important; overflow:hidden!important }
+  body .main,html.earthline-panel-open-16188 body .main {
+    position:fixed!important; display:block!important; box-sizing:border-box!important;
+    left:60px!important;right:0!important;top:0!important;bottom:0!important;
+    width:calc(100vw - 60px)!important;height:100dvh!important;min-height:0!important;
+    max-width:none!important;margin:0!important;padding:0!important;overflow:hidden!important;
+    grid-template-columns:none!important;grid-template-rows:none!important;
+  }
+  body .main>.center,body .main .center {
+    position:absolute!important;inset:0!important;width:100%!important;
+    height:100%!important;min-height:0!important;max-height:none!important;margin:0!important;
+  }
+  body #earthlinePanel16188 {
+    position:fixed!important;top:auto!important;bottom:0!important;
+    left:60px!important;right:0!important;width:calc(100vw - 60px)!important;
+    max-width:calc(100vw - 60px)!important;height:min(44dvh,420px)!important;
+    max-height:44dvh!important;min-height:0!important;display:flex!important;
+    flex-direction:column!important;overflow:hidden!important;
+    border-radius:16px 16px 0 0!important;z-index:2300!important;
+  }
+  html:not(.earthline-panel-open-16188) body #earthlinePanel16188 {
+    transform:translateY(110%)!important;visibility:hidden!important;pointer-events:none!important;
+  }
+  html.earthline-panel-open-16188 body #earthlinePanel16188 {
+    transform:translateY(0)!important;visibility:visible!important;pointer-events:auto!important;
+  }
+  body #earthlinePanelBody16188 {flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important}
+  body #earthlinePanelClose16188 {display:grid!important;visibility:visible!important;pointer-events:auto!important}
+}
+`;
   (document.head||root).appendChild(style);
+  /* CSS layout changes require the Mapbox canvas to be remeasured, including
+     rotation and the phone's collapsing address bar. */
+  let resizeQueued=false;
+  function resizeMap(){
+    if(resizeQueued)return;
+    resizeQueued=true;
+    requestAnimationFrame(()=>{
+      resizeQueued=false;
+      if(!phone())return;
+      try{
+        const map=window.earthlineMap||(typeof earthlineMap!=='undefined'?earthlineMap:null);
+        map?.resize?.();
+      }catch(_){}
+    });
+  }
+  window.addEventListener('resize',resizeMap,{passive:true});
+  window.addEventListener('orientationchange',resizeMap,{passive:true});
+  window.visualViewport?.addEventListener('resize',resizeMap,{passive:true});
   function collapse(){
     if(!phone()||manuallyOpened)return;
     if(root.classList.contains(panelClass)){
