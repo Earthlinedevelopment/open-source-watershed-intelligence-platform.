@@ -7,7 +7,7 @@ import {readElderContext} from "./elder-source.mjs";
 import {detectElderPotentials,mergeElderEvidence} from "./elder-on-demand.mjs";
 const el=id=>document.getElementById(id);
 const names={terrain:"Terrain",flow:"Water paths",contours:"Elevation contours",aquifer:"Aquifer evidence",elderTrees:"Elder trees",exclusions:"No-build exclusions"};
-let map,marker,lookupBusy=false,selectionSequence=0,activeTerrain=null,activeElders=null,elderMarkers=[],sharedElderWorker=null;
+let map,marker,lookupController=null,selectionSequence=0,activeTerrain=null,activeElders=null,elderMarkers=[],sharedElderWorker=null;
 function reuseElderWorker(url){
   if(!sharedElderWorker){
     const worker=new Worker(url,{type:"module"});
@@ -141,7 +141,7 @@ async function readPreliminaryTerrain(token,lat,lon,controller){
   if(!runOwner.publish(token,snapshot))return;
   renderEvidence(snapshot);
 }
-function showPoint(lat,lon,kind="city"){
+function showPoint(lat,lon,kind="city",extent=null){
   activeTerrain?.abort();
   activeElders?.abort();
   clearElders();
@@ -153,7 +153,7 @@ function showPoint(lat,lon,kind="city"){
   const snapshot=createWatershedSnapshot({location:{lat,lon},runId,selectionId});
   if(!runOwner.publish(token,snapshot))return;
   renderEvidence(snapshot);
-  const camera=cameraInstruction({kind,location:{lat,lon},currentZoom:map.getZoom()});
+  const camera=cameraInstruction({kind,location:{lat,lon},extent,currentZoom:map.getZoom()});
   applyCamera(map,camera);
   if(marker)marker.setLatLng([lat,lon]);
   else marker=L.circleMarker([lat,lon],{radius:9,color:"#ffffff",weight:2,fillColor:"#19b2e5",fillOpacity:.9}).addTo(map);
@@ -176,12 +176,13 @@ function coordinates(query){
 }
 async function lookup(query){
   // Single explicit lookup; no autocomplete, systematic scraping or bulk requests.
-  if(lookupBusy)return;
-  lookupBusy=true;
+  lookupController?.abort();
+  const ctrl=new AbortController();
+  lookupController=ctrl;
   const requestGeneration=selectionSequence;
   try{
     el("map-status").textContent="Looking up place…";
-    const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),9000);
+    const timeout=setTimeout(()=>ctrl.abort(),9000);
     let response;
     try{response=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="+encodeURIComponent(query),{signal:ctrl.signal,headers:{Accept:"application/json"}})}
     finally{clearTimeout(timeout)}
@@ -189,11 +190,26 @@ async function lookup(query){
     const places=await response.json();
     if(!Array.isArray(places)||!places.length)throw new Error("Place not found; try latitude, longitude");
     const lat=Number(places[0].lat),lon=Number(places[0].lon);
-    if(requestGeneration!==selectionSequence)return;
-    showPoint(lat,lon,"city");el("map-status").textContent="Located "+String(places[0].display_name||query).slice(0,130);
-  }catch(e){if(requestGeneration!==selectionSequence)return;
+    if(ctrl!==lookupController || requestGeneration!==selectionSequence)return;
+    const p=places[0], bb=p.boundingbox;
+    // Nominatim bounding boxes describe the place result, NOT a watershed
+    // or cadastral boundary. Invalid/unavailable geometry falls back to point.
+    const values=Array.isArray(bb)&&bb.length===4?bb.map(Number):[];
+    const bounds=values.length===4&&values.every(Number.isFinite)
+      ?[[values[0],values[2]],[values[1],values[3]]]:null;
+    const fit=bounds&&bounds[0][0]<bounds[1][0]&&bounds[0][1]<bounds[1][1]&&
+      lat>=bounds[0][0]&&lat<=bounds[1][0]&&lon>=bounds[0][1]&&lon<=bounds[1][1];
+    const extent=fit?{
+      bounds,tier:"regional",kind:"geocoder-area",
+      source:"OpenStreetMap Nominatim place bounds",
+      version:String(p.osm_type||"place")+":"+String(p.osm_id||p.place_id||"unknown")
+    }:null;
+    showPoint(lat,lon,"city",extent);
+    el("map-status").textContent="Located "+String(p.display_name||query).slice(0,130)+
+      ". Place bounds are not a verified watershed perimeter.";
+  }catch(e){if(ctrl!==lookupController || requestGeneration!==selectionSequence)return;
     el("map-status").textContent=e.name==="AbortError"?"Place lookup timed out":e.message}
-  finally{lookupBusy=false}
+  finally{if(ctrl===lookupController)lookupController=null}
 }
 function start(){
   if(!window.L){el("map-status").textContent="Map library did not load";return}
@@ -203,6 +219,11 @@ function start(){
     attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
   }).addTo(map);
   map.on("click",e=>showPoint(e.latlng.lat,e.latlng.lng,"crosshair"));
+  el("property-action").addEventListener("click",()=>{
+    const center=map.getCenter();
+    showPoint(center.lat,center.lng,"crosshair");
+    el("map-status").textContent="Property-scale inspection at map crosshair; evidence remains preliminary.";
+  });
   map.on("tileerror",()=>{el("map-status").textContent="Map tiles unavailable; coordinates can still be inspected"});
   el("locator").addEventListener("submit",e=>{
     e.preventDefault();
