@@ -23,7 +23,7 @@ function boot(){
       append(...items){this.children.push(...items);}};}
   };
   const mapListeners={},cameraCalls=[],elderRuns=[];
-  const map={zoom:4,removeLayer(){},closePopup(){},setView(center,zoom){cameraCalls.push({center,zoom});this.zoom=zoom;return this;},getZoom(){return this.zoom;},
+  const map={zoom:4,removeLayer(){},closePopup(){},setView(center,zoom){cameraCalls.push({center,zoom});this.zoom=zoom;this.center=center;return this;},getZoom(){return this.zoom;},getCenter(){return {lat:this.center?.[0]??13.7563,lng:this.center?.[1]??100.5018};},
     on(event,fn){mapListeners[event]=fn;return this;}};
   const L={
     map(){return map;},
@@ -100,4 +100,12 @@ test("Property crosshair invokes global CHMv2 instead of pilot-only evidence",()
  ui.node("place").value="34.21568, -111.93066";
  ui.listeners.get("locator:submit")({preventDefault(){}});
  assert.equal(ui.elderRuns.at(-1),"pilot");
+});
+
+test("approved Property Orb analyzes current crosshair map center",()=>{
+ const ui=boot();
+ ui.map.center=[18.79,98.99];
+ ui.listeners.get("property-action:click")();
+ assert.match(ui.node("coords").textContent,/18\.79000, 98\.99000/);
+ assert.match(ui.node("map-status").textContent,/Property-scale inspection/);
 });
