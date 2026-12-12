@@ -1,34 +1,67 @@
 import {LAYERS} from "./global-core.mjs";
 import {createWatershedSnapshot,viewFromSnapshot,assertSameAnalysis} from "./watershed-model.mjs";
 import {createRunCoordinator} from "./release-gates.mjs";
+import {sampleTerrainPoint,browserTerrainPixel} from "./terrain-source.mjs";
 const el=id=>document.getElementById(id);
 const names={terrain:"Terrain",flow:"Water paths",contours:"Elevation contours",aquifer:"Aquifer evidence",elderTrees:"Elder trees",exclusions:"No-build exclusions"};
-let map,marker,lookupBusy=false,selectionSequence=0;
+let map,marker,lookupBusy=false,selectionSequence=0,activeTerrain=null;
 const runOwner=createRunCoordinator();
 const viewTopic={terrain:"terrain",flow:"flowDirection",contours:"contours",aquifer:"aquifer",elderTrees:"elderTrees",exclusions:"exclusions"};
+function renderEvidence(snapshot){
+  const mapView=viewFromSnapshot(snapshot,"map");
+  const waterView=viewFromSnapshot(snapshot,"water");
+  if(!assertSameAnalysis(mapView,waterView))throw new Error("Earthline V2 analysis view mismatch");
+  el("coords").textContent=snapshot.location.lat.toFixed(5)+", "+snapshot.location.lon.toFixed(5);
+  el("coverage-status").textContent=snapshot.status==="verified"?"Verified coverage":"Scientific coverage unverified";
+  el("coverage-status").className=snapshot.status==="verified"?"chip good":"chip bad";
+  const list=document.createElement("ul");
+  for(const name of LAYERS){
+    const item=document.createElement("li");
+    const topic=waterView.topics[viewTopic[name]];
+    const terrainPreview=name==="terrain" && topic?.status==="preliminary";
+    item.textContent=names[name]+": "+(terrainPreview
+      ? "preliminary DEM point "+Number(topic.value.elevationM).toFixed(1)+" m (not site verified)"
+      : topic?.status==="verified"?"verified":"unverified");
+    list.append(item);
+  }
+  el("layer-status").replaceChildren(list);
+  el("prescription").textContent="No swales published: scientific source verification, corridor checks and exclusions are incomplete.";
+}
+async function readPreliminaryTerrain(token,lat,lon,controller){
+  const sampled=await sampleTerrainPoint({
+    lat,lon,zoom:11,signal:controller.signal,loadPixel:browserTerrainPixel
+  });
+  if(!runOwner.isCurrent(token) || controller.signal.aborted)return;
+  if(sampled.status!=="preliminary"){
+    el("map-status").textContent="Map ready. DEM point sample unavailable: "+sampled.reason;
+    return;
+  }
+  const observation={status:"preliminary",source:sampled.source,
+    version:"Mapzen AWS Terrarium tile "+sampled.tile.zoom+"/"+sampled.tile.x+"/"+sampled.tile.y,
+    license:sampled.license,method:"Terrarium RGB pixel decoding",
+    value:{elevationM:sampled.elevationM},reason:sampled.reason};
+  const snapshot=createWatershedSnapshot({
+    location:{lat,lon},runId:token.runId,selectionId:token.selectionId,
+    observations:{terrain:observation}
+  });
+  if(!runOwner.publish(token,snapshot))return;
+  renderEvidence(snapshot);
+}
 function showPoint(lat,lon,zoom=11){
+  activeTerrain?.abort();
   selectionSequence++;
   const runId="preview-"+selectionSequence, selectionId=lat.toFixed(6)+","+lon.toFixed(6);
   const token=runOwner.begin({runId,selectionId});
   const snapshot=createWatershedSnapshot({location:{lat,lon},runId,selectionId});
   if(!runOwner.publish(token,snapshot))return;
-  const mapView=viewFromSnapshot(snapshot,"map");
-  const waterView=viewFromSnapshot(snapshot,"water");
-  if(!assertSameAnalysis(mapView,waterView))throw new Error("Earthline V2 analysis view mismatch");
-  el("coords").textContent=lat.toFixed(5)+", "+lon.toFixed(5);
-  el("coverage-status").textContent=snapshot.status==="verified"?"Verified coverage":"Scientific coverage unverified";
-  el("coverage-status").className=snapshot.status==="verified"?"chip good":"chip bad";
-  el("layer-status").replaceChildren();
-  const list=document.createElement("ul");
-  for(const name of LAYERS){
-    const item=document.createElement("li");
-    item.textContent=names[name]+": "+(waterView.topics[viewTopic[name]]?.status==="verified"?"Available":"Not verified");
-    list.append(item);
-  }
-  el("layer-status").append(list);
-  el("prescription").textContent="No swales published: scientific source verification, corridor checks and exclusions are incomplete.";
+  renderEvidence(snapshot);
   map.setView([lat,lon],zoom);
-  if(marker)marker.setLatLng([lat,lon]);else marker=L.circleMarker([lat,lon],{radius:9,color:"#ffffff",weight:2,fillColor:"#19b2e5",fillOpacity:.9}).addTo(map);
+  if(marker)marker.setLatLng([lat,lon]);
+  else marker=L.circleMarker([lat,lon],{radius:9,color:"#ffffff",weight:2,fillColor:"#19b2e5",fillOpacity:.9}).addTo(map);
+  activeTerrain=new AbortController();
+  void readPreliminaryTerrain(token,lat,lon,activeTerrain).catch(e=>{
+    if(runOwner.isCurrent(token))el("map-status").textContent="DEM sampling unavailable: "+e.message;
+  });
 }
 function coordinates(query){
   const m=query.trim().match(/^([+-]?\d+(?:\.\d+)?)\s*[, ]\s*([+-]?\d+(?:\.\d+)?)$/);
