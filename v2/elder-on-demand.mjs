@@ -51,7 +51,9 @@ export function screenElderCandidates(result){
   out.push({
    id:"modeled:"+String(p.quadkey||"")+":"+out.length,
    lon,lat,classification:"candidate",
-   evidenceLabel:"Modeled current Elder structural potential (age unverified)",
+   evidenceLabel:cohort==="CURRENT_ELDER_CANDIDATE"
+     ?"Modeled current Elder structural potential (age unverified)"
+     :"Structurally eligible canopy candidate (age unverified)",
    cohort:String(p.elder_cohort||"").toUpperCase(),
    heightM:height,
    crownAreaProxyM2:safe(crown,0,100000)&&crown>0?crown:null,
