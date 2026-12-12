@@ -1,17 +1,28 @@
-import {assessCoverage, LAYERS} from "./global-core.mjs";
+import {LAYERS} from "./global-core.mjs";
+import {createWatershedSnapshot,viewFromSnapshot,assertSameAnalysis} from "./watershed-model.mjs";
+import {createRunCoordinator} from "./release-gates.mjs";
 const el=id=>document.getElementById(id);
 const names={terrain:"Terrain",flow:"Water paths",contours:"Elevation contours",aquifer:"Aquifer evidence",elderTrees:"Elder trees",exclusions:"No-build exclusions"};
-let map,marker,lookupBusy=false;
+let map,marker,lookupBusy=false,selectionSequence=0;
+const runOwner=createRunCoordinator();
+const viewTopic={terrain:"terrain",flow:"flowDirection",contours:"contours",aquifer:"aquifer",elderTrees:"elderTrees",exclusions:"exclusions"};
 function showPoint(lat,lon,zoom=11){
-  const coverage=assessCoverage({lat,lon});
+  selectionSequence++;
+  const runId="preview-"+selectionSequence, selectionId=lat.toFixed(6)+","+lon.toFixed(6);
+  const token=runOwner.begin({runId,selectionId});
+  const snapshot=createWatershedSnapshot({location:{lat,lon},runId,selectionId});
+  if(!runOwner.publish(token,snapshot))return;
+  const mapView=viewFromSnapshot(snapshot,"map");
+  const waterView=viewFromSnapshot(snapshot,"water");
+  if(!assertSameAnalysis(mapView,waterView))throw new Error("Earthline V2 analysis view mismatch");
   el("coords").textContent=lat.toFixed(5)+", "+lon.toFixed(5);
-  el("coverage-status").textContent=coverage.status==="ready"?"Verified coverage":"Scientific coverage unverified";
+  el("coverage-status").textContent=snapshot.status==="verified"?"Verified coverage":"Scientific coverage unverified";
   el("coverage-status").className=coverage.status==="ready"?"chip good":"chip bad";
   el("layer-status").replaceChildren();
   const list=document.createElement("ul");
   for(const name of LAYERS){
     const item=document.createElement("li");
-    item.textContent=names[name]+": "+(coverage.layers[name].available?"Available":"Not verified");
+    item.textContent=names[name]+": "+(waterView.topics[viewTopic[name]]?.status==="verified"?"Available":"Not verified");
     list.append(item);
   }
   el("layer-status").append(list);
@@ -30,6 +41,7 @@ async function lookup(query){
   // Single explicit lookup; no autocomplete, systematic scraping or bulk requests.
   if(lookupBusy)return;
   lookupBusy=true;
+  const requestGeneration=selectionSequence;
   try{
     el("map-status").textContent="Looking up place…";
     const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),9000);
@@ -40,8 +52,10 @@ async function lookup(query){
     const places=await response.json();
     if(!Array.isArray(places)||!places.length)throw new Error("Place not found; try latitude, longitude");
     const lat=Number(places[0].lat),lon=Number(places[0].lon);
+    if(requestGeneration!==selectionSequence)return;
     showPoint(lat,lon,10);el("map-status").textContent="Located "+String(places[0].display_name||query).slice(0,130);
-  }catch(e){el("map-status").textContent=e.name==="AbortError"?"Place lookup timed out":e.message}
+  }catch(e){if(requestGeneration!==selectionSequence)return;
+    el("map-status").textContent=e.name==="AbortError"?"Place lookup timed out":e.message}
   finally{lookupBusy=false}
 }
 function start(){
