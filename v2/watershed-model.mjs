@@ -7,7 +7,7 @@
 import {normalizeLocation} from "./global-core.mjs";
 
 export const WATER_TOPICS = Object.freeze([
-  "watershed", "upstreamDownstream", "surfaceWater", "flowDirection",
+  "watershed", "terrain", "exclusions", "upstreamDownstream", "surfaceWater", "flowDirection",
   "aquifer", "recharge", "rainfall", "waterStress",
   "contours", "swaleOpportunities", "elderTrees", "provenance"
 ]);
