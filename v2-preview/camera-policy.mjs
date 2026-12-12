@@ -27,19 +27,29 @@ export function selectTier({kind,areaAcres}){
     return CAMERA_TIERS.property;
   return null; // Uncertain input must not silently assume 20 acres.
 }
-export function cameraInstruction({kind,areaAcres,location,bounds,currentZoom}){
+export function cameraInstruction({kind,areaAcres,location,extent,currentZoom}){
   const tier=selectTier({kind,areaAcres});
   if(!tier)return {action:"hold",reason:"Unresolved selection tier"};
   let center;
   try{center=normalizeLocation(location);}
   catch{return {action:"hold",reason:"Unverified selected point"};}
   const limits=LIMITS[tier];
-  // Only externally sourced/verified watershed or parcel bounds may frame an
-  // actual extent; never generate an arbitrary bounding box.
-  if(bounds!==undefined&&bounds!==null){
-    if(!validBounds(bounds))return {action:"hold",reason:"Invalid verified selection bounds"};
+  // Source extent is not a scientifically verified watershed/parcel perimeter.
+  // Require typed provenance and a geographic center within bounds; do not
+  // silently use a point-derived synthetic box.
+  if(extent!==undefined&&extent!==null){
+    const bounds=extent.bounds;
+    if(!validBounds(bounds) || extent.tier!==tier ||
+       !["geocoder-area","verified-watershed","verified-parcel"].includes(extent.kind) ||
+       typeof extent.source!=="string" || !extent.source.trim() ||
+       typeof extent.version!=="string" || !extent.version.trim() ||
+       center.lat<bounds[0][0]||center.lat>bounds[1][0]||
+       center.lon<bounds[0][1]||center.lon>bounds[1][1] ||
+       (extent.kind==="verified-parcel"&&tier!=="property") ||
+       (extent.kind==="verified-watershed"&&tier!=="regional"))
+      return {action:"hold",reason:"Invalid or mismatched sourced camera extent"};
     return {action:"fitBounds",tier,bounds,maxZoom:limits.maxZoom,
-      padding:[24,24]};
+      padding:[24,24],extentKind:extent.kind,perimeterVerified:extent.kind!=="geocoder-area"};
   }
   // A point is only an approximate regional OR property camera; it does not
   // certify the watershed extent or parcel boundary.
