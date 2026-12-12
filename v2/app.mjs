@@ -7,7 +7,15 @@ import {readElderContext} from "./elder-source.mjs";
 import {detectElderPotentials} from "./elder-on-demand.mjs";
 const el=id=>document.getElementById(id);
 const names={terrain:"Terrain",flow:"Water paths",contours:"Elevation contours",aquifer:"Aquifer evidence",elderTrees:"Elder trees",exclusions:"No-build exclusions"};
-let map,marker,lookupBusy=false,selectionSequence=0,activeTerrain=null,activeElders=null,elderMarkers=[];
+let map,marker,lookupBusy=false,selectionSequence=0,activeTerrain=null,activeElders=null,elderMarkers=[],sharedElderWorker=null;
+function reuseElderWorker(url){
+  if(!sharedElderWorker){
+    const worker=new Worker(url,{type:"module"});
+    worker.addEventListener("error",()=>{if(sharedElderWorker===worker)sharedElderWorker=null;},{once:true});
+    sharedElderWorker=worker;
+  }
+  return sharedElderWorker;
+}
 const runOwner=createRunCoordinator();
 const viewTopic={terrain:"terrain",flow:"flowDirection",contours:"contours",aquifer:"aquifer",elderTrees:"elderTrees",exclusions:"exclusions"};
 function renderEvidence(snapshot){
@@ -54,7 +62,7 @@ async function readElders(token,lat,lon,kind,controller){
   // Never treat failed CHMv2 transport as absence of trees.
   const context=kind==="property"
     ?await detectElderPotentials({lat,lon,signal:controller.signal,
-      workerFactory:url=>new Worker(url,{type:"module"})})
+      workerFactory:reuseElderWorker,requestId:token.runId,reuseWorker:true})
     :await readElderContext({lat,lon,kind,signal:controller.signal});
   if(!runOwner.isCurrent(token)||controller.signal.aborted)return;
   if(context.status!=="preliminary"){
