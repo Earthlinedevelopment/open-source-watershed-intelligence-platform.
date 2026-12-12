@@ -196,7 +196,9 @@ async function lookup(query){
     const values=Array.isArray(bb)&&bb.length===4?bb.map(Number):[];
     const bounds=values.length===4&&values.every(Number.isFinite)
       ?[[values[0],values[2]],[values[1],values[3]]]:null;
-    const extent=bounds?{
+    const fit=bounds&&bounds[0][0]<bounds[1][0]&&bounds[0][1]<bounds[1][1]&&
+      lat>=bounds[0][0]&&lat<=bounds[1][0]&&lon>=bounds[0][1]&&lon<=bounds[1][1];
+    const extent=fit?{
       bounds,tier:"regional",kind:"geocoder-area",
       source:"OpenStreetMap Nominatim place bounds",
       version:String(p.osm_type||"place")+":"+String(p.osm_id||p.place_id||"unknown")
