@@ -36,3 +36,16 @@ test("source and method required for all verified topic values",()=>{
 test("known value zero is not confused with unavailable",()=>{
  assert.equal(sample("r",{waterStress:e}).topics.waterStress.value,0);
 });
+
+test("provisional terrain evidence stays visible in unified snapshot without certifying coverage",()=>{
+ const preliminary={...e,status:"preliminary",reason:"Regional data accuracy not certified",value:{elevationM:331.5}};
+ const snapshot=sample("terrain-preview",{terrain:preliminary});
+ const map=viewFromSnapshot(snapshot,"map");
+ const water=viewFromSnapshot(snapshot,"water");
+ const report=viewFromSnapshot(snapshot,"report");
+ assert.equal(snapshot.status,"partial");
+ assert.equal(map.topics.terrain.status,"preliminary");
+ assert.equal(water.topics.terrain.value.elevationM,331.5);
+ assert.equal(report.topics.terrain.reason,"Regional data accuracy not certified");
+ assert.equal(assertSameAnalysis(map,water,report),true);
+});
