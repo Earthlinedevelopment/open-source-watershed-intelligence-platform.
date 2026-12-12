@@ -29,12 +29,13 @@ export function normalizeElderFeatures(fc,dataset){
   if(String(p.elder_cohort||"").toUpperCase()==="FUTURE_ELDER_CANDIDATE")continue;
   const record=String(p.record_class||"").toUpperCase();
   const verified=["VERIFIED_ELDER_TREE","VERIFIED_EXTERNAL_TREE"].includes(record);
+  const lidar=!verified&&(record==="LIDAR_CONFIRMED_ELDER_TREE_CANDIDATE"||String(p.source_class||"").toUpperCase()==="LIDAR");
   const confidence=Number(p.elder_tree_confidence_pct??p.confidence_pct);
   output.push(Object.freeze({
    id:String(p.tree_id??p.id??f.id??dataset.id+":"+output.length),
    lat:point[1],lon:point[0],datasetId:dataset.id,
-   classification:verified?"verified":"candidate",
-   evidenceLabel:verified?"Verified Elder Tree":"Elder Tree candidate (not age-verified)",
+   classification:verified?"verified":lidar?"lidar-candidate":"candidate",
+   evidenceLabel:verified?"Verified Elder Tree":lidar?"LiDAR-confirmed structural candidate (age unverified)":"Elder Tree candidate (not age-verified)",
    confidence:!verified&&Number.isFinite(confidence)&&confidence>=0&&confidence<=100?confidence:null,
    source:dataset.label||dataset.id,
    coverageComplete:dataset.coverage_complete===true
