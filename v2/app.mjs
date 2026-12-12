@@ -23,6 +23,8 @@ function renderEvidence(snapshot){
     const terrainPreview=name==="terrain" && topic?.status==="preliminary";
     item.textContent=names[name]+": "+(terrainPreview
       ? "preliminary DEM point "+Number(topic.value.elevationM).toFixed(1)+" m (not site verified)"
+      : name==="elderTrees"&&topic?.status==="preliminary"
+      ? "pilot display "+topic.value.displayCount+" points (partial evidence)"
       : topic?.status==="verified"?"verified":"unverified");
     list.append(item);
   }
@@ -101,9 +103,18 @@ async function readPreliminaryTerrain(token,lat,lon,controller){
     version:"Mapzen AWS Terrarium tile "+sampled.tile.zoom+"/"+sampled.tile.x+"/"+sampled.tile.y,
     license:sampled.license,method:"Terrarium RGB pixel decoding",
     value:{elevationM:sampled.elevationM},reason:sampled.reason};
+  const observations={terrain:observation};
+  const current=runOwner.current();
+  const elder=current?.topics.elderTrees;
+  if(current?.runId===token.runId && elder?.status==="preliminary")
+    observations.elderTrees={
+      status:"preliminary",source:elder.source,version:elder.version,
+      license:elder.license,method:elder.method,value:elder.value,
+      reason:elder.reason
+    };
   const snapshot=createWatershedSnapshot({
     location:{lat,lon},runId:token.runId,selectionId:token.selectionId,
-    observations:{terrain:observation}
+    observations
   });
   if(!runOwner.publish(token,snapshot))return;
   renderEvidence(snapshot);
