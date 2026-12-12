@@ -19,12 +19,12 @@ const validBounds=bound=>Array.isArray(bound)&&bound.length===2 &&
   bound[0][1]>=-180&&bound[0][1]<=180&&bound[1][1]>=-180&&bound[1][1]<=180&&
   bound[0][0]<bound[1][0]&&bound[0][1]<bound[1][1];
 export function selectTier({kind,areaAcres}){
+  if(Number.isFinite(areaAcres)&&areaAcres>100)return CAMERA_TIERS.regional;
   if(["country","state","province","county","city","watershed","basin","region"].includes(kind))
     return CAMERA_TIERS.regional;
   if(kind==="property"||kind==="parcel"||kind==="crosshair"||
      kind==="coordinates" && Number.isFinite(areaAcres)&&areaAcres<=100)
     return CAMERA_TIERS.property;
-  if(Number.isFinite(areaAcres)&&areaAcres>100)return CAMERA_TIERS.regional;
   return null; // Uncertain input must not silently assume 20 acres.
 }
 export function cameraInstruction({kind,areaAcres,location,bounds,currentZoom}){
