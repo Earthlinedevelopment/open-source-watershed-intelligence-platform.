@@ -1,0 +1,67 @@
+import {assessCoverage, LAYERS} from "./global-core.mjs";
+const el=id=>document.getElementById(id);
+const names={terrain:"Terrain",flow:"Water paths",contours:"Elevation contours",aquifer:"Aquifer evidence",elderTrees:"Elder trees",exclusions:"No-build exclusions"};
+let map,marker,lookupBusy=false;
+function showPoint(lat,lon,zoom=11){
+  const coverage=assessCoverage({lat,lon});
+  el("coords").textContent=lat.toFixed(5)+", "+lon.toFixed(5);
+  el("coverage-status").textContent=coverage.status==="ready"?"Verified coverage":"Scientific coverage unverified";
+  el("coverage-status").className=coverage.status==="ready"?"chip good":"chip bad";
+  el("layer-status").replaceChildren();
+  const list=document.createElement("ul");
+  for(const name of LAYERS){
+    const item=document.createElement("li");
+    item.textContent=names[name]+": "+(coverage.layers[name].available?"Available":"Not verified");
+    list.append(item);
+  }
+  el("layer-status").append(list);
+  el("prescription").textContent="No swales published: scientific source verification, corridor checks and exclusions are incomplete.";
+  map.setView([lat,lon],zoom);
+  if(marker)marker.setLatLng([lat,lon]);else marker=L.circleMarker([lat,lon],{radius:9,color:"#ffffff",weight:2,fillColor:"#19b2e5",fillOpacity:.9}).addTo(map);
+}
+function coordinates(query){
+  const m=query.trim().match(/^([+-]?\d+(?:\.\d+)?)\s*[, ]\s*([+-]?\d+(?:\.\d+)?)$/);
+  if(!m)return null;
+  const lat=Number(m[1]),lon=Number(m[2]);
+  if(lat< -90||lat>90||lon< -180||lon>180)return null;
+  return {lat,lon};
+}
+async function lookup(query){
+  // Single explicit lookup; no autocomplete, systematic scraping or bulk requests.
+  if(lookupBusy)return;
+  lookupBusy=true;
+  try{
+    el("map-status").textContent="Looking up place…";
+    const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),9000);
+    let response;
+    try{response=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="+encodeURIComponent(query),{signal:ctrl.signal,headers:{Accept:"application/json"}})}
+    finally{clearTimeout(timeout)}
+    if(!response.ok)throw new Error("Place lookup unavailable");
+    const places=await response.json();
+    if(!Array.isArray(places)||!places.length)throw new Error("Place not found; try latitude, longitude");
+    const lat=Number(places[0].lat),lon=Number(places[0].lon);
+    showPoint(lat,lon,10);el("map-status").textContent="Located "+String(places[0].display_name||query).slice(0,130);
+  }catch(e){el("map-status").textContent=e.name==="AbortError"?"Place lookup timed out":e.message}
+  finally{lookupBusy=false}
+}
+function start(){
+  if(!window.L){el("map-status").textContent="Map library did not load";return}
+  map=L.map("map",{worldCopyJump:true,zoomControl:true}).setView([13.7563,100.5018],4);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{
+    maxZoom:19,
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+  }).addTo(map);
+  map.on("click",e=>showPoint(e.latlng.lat,e.latlng.lng,map.getZoom()));
+  map.on("tileerror",()=>{el("map-status").textContent="Map tiles unavailable; coordinates can still be inspected"});
+  el("locator").addEventListener("submit",e=>{
+    e.preventDefault();
+    const q=el("place").value.trim();
+    const point=coordinates(q);
+    if(point){showPoint(point.lat,point.lon,11);el("map-status").textContent="Coordinates located";return}
+    if(/^[-+\d., ]+$/.test(q)){el("map-status").textContent="Invalid coordinates. Use latitude, longitude.";return}
+    lookup(q);
+  });
+  showPoint(13.7563,100.5018,4);
+  el("map-status").textContent="Map ready. Select a point or locate a place.";
+}
+start();
