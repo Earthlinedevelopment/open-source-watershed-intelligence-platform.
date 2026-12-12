@@ -70,6 +70,19 @@ jobs:
           exit 1
       - name: Check all desktop and mobile viewport combinations
         run: node v2/browser-acceptance.mjs
+      - name: Verify GitHub Pages V2 preview is publicly served
+        run: |
+          for n in $(seq 1 24); do
+            if curl --fail --silent --show-error --max-time 12 https://earthlinedevelopment.org/v2-preview/ | grep -q "Earthline V2 | Global engineering preview"; then exit 0; fi
+            sleep 5
+          done
+          echo "V2 public preview not reachable or wrong build"
+          exit 1
+      - name: Run desktop and mobile matrix on real public V2 URL
+        env:
+          V2_BASE_URL: https://earthlinedevelopment.org/v2-preview/
+          V2_TEST_SCOPE: public
+        run: node v2/browser-acceptance.mjs
       - name: Preserve screenshots and failure evidence
         if: always()
         uses: actions/upload-artifact@v4
