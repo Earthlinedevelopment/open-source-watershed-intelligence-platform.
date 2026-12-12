@@ -7,6 +7,11 @@ One geospatial analysis contract for every country, including oceans and antimer
 
 Inputs MUST carry source, license and version metadata. Missing inputs produce PARTIAL coverage and block swale publication. No default recharge score; no invented aquifer polygon; no substitution of a global placeholder for observed evidence.
 
+## Non-negotiable integrated water architecture
+The V1 water sidecart MUST NOT be copied, attached, embedded independently, or patched onto V2. V2 is one all-encompassing watershed intelligence product. Search, map layers, flow directions, aquifer evidence, recharge, rainfall, water stress, upstream/downstream implications, elevation contours, elder trees, prescribed interventions, provenance, the water information display and reports MUST derive from the same per-selection/per-run analysis snapshot. Presentation components may differ, but data ownership and lifecycle may not.
+
+A partial or unavailable source must appear consistently as unavailable on map, information display and report. A fresh region/property selection invalidates all stale outputs together. Acceptance requires proof that all views share an identical run ID, selection ID and evidence object. The new `watershed-model.mjs` expresses this contract; source adapters and visual integration remain pending.
+
 ## Verification order
 1. Coordinates and watershed search/geocoding are separate steps.
 2. Fetch source-specific datasets for terrain, flow, contours, aquifer, elder trees and exclusions, preserving provenance.
