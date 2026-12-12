@@ -41,7 +41,8 @@ export function screenElderCandidates(result){
   if(!safe(lon,-180,180)||!safe(lat,-90,90))continue;
   const p=f.properties||{};
   if(p.source_class!=="MODELED_CHMV2")continue;
-  if(String(p.elder_cohort||"").toUpperCase()==="FUTURE_ELDER_CANDIDATE")continue;
+  const cohort=String(p.elder_cohort||"").toUpperCase();
+  if(cohort==="FUTURE_ELDER_CANDIDATE")continue;
   const height=Number(p.height_m);
   if(!safe(height,1.5,80))continue;
   const crown=Number(p.crown_area_proxy_m2);
