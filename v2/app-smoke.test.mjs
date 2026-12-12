@@ -84,7 +84,7 @@ test("newer place lookup supersedes an unfinished lookup without stale camera mo
    assert.equal(pending[0].signal.aborted,true,"old request must be cancelled");
    pending[1].resolve({ok:true,json:async()=>[{lat:"18.79",lon:"98.99",display_name:"Chiang Mai"}]});
    await new Promise(resolve=>setImmediate(resolve));
-   assert.match(ui.node("coords").textContent,/18\\.79000, 98\\.99000/);
+   assert.equal(ui.node("coords").textContent,"18.79000, 98.99000");
    const settled=ui.cameraCalls.length;
    pending[0].resolve({ok:true,json:async()=>[{lat:"43.61",lon:"-72.97",display_name:"Rutland"}]});
    await new Promise(resolve=>setImmediate(resolve));
