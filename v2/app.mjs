@@ -4,7 +4,7 @@ import {createRunCoordinator} from "./release-gates.mjs";
 import {sampleTerrainPoint,browserTerrainPixel} from "./terrain-source.mjs";
 import {cameraInstruction,applyCamera} from "./camera-policy.mjs";
 import {readElderContext} from "./elder-source.mjs";
-import {detectElderPotentials} from "./elder-on-demand.mjs";
+import {detectElderPotentials,mergeElderEvidence} from "./elder-on-demand.mjs";
 const el=id=>document.getElementById(id);
 const names={terrain:"Terrain",flow:"Water paths",contours:"Elevation contours",aquifer:"Aquifer evidence",elderTrees:"Elder trees",exclusions:"No-build exclusions"};
 let map,marker,lookupBusy=false,selectionSequence=0,activeTerrain=null,activeElders=null,elderMarkers=[],sharedElderWorker=null;
@@ -61,8 +61,11 @@ async function readElders(token,lat,lon,kind,controller){
   // Property selection invokes the bounded on-demand CHMv2 detector globally.
   // Never treat failed CHMv2 transport as absence of trees.
   const context=kind==="property"
-    ?await detectElderPotentials({lat,lon,signal:controller.signal,
-      workerFactory:reuseElderWorker,requestId:token.runId,reuseWorker:true})
+    ?mergeElderEvidence(...await Promise.all([
+      detectElderPotentials({lat,lon,signal:controller.signal,
+        workerFactory:reuseElderWorker,requestId:token.runId,reuseWorker:true}),
+      readElderContext({lat,lon,kind,signal:controller.signal})
+     ]))
     :await readElderContext({lat,lon,kind,signal:controller.signal});
   if(!runOwner.isCurrent(token)||controller.signal.aborted)return;
   if(context.status!=="preliminary"){
@@ -71,10 +74,10 @@ async function readElders(token,lat,lon,kind,controller){
   }
   const rows=context.trees;
   for(const tree of rows){
-    const verified=tree.classification==="verified";
+    const verified=tree.classification==="verified",lidar=tree.classification==="lidar-candidate";
     const m=L.circleMarker([tree.lat,tree.lon],{
-      radius:verified?7:5,color:verified?"#7f5f30":"#567b4d",
-      weight:2,fillColor:verified?"#28713e":"#83b475",fillOpacity:.9
+      radius:verified?7:lidar?6:5,color:verified?"#7f5f30":lidar?"#478c63":"#567b4d",
+      weight:2,fillColor:verified?"#28713e":lidar?"#408d64":"#83b475",fillOpacity:.9
     }).addTo(map);
     const div=document.createElement("div");
     const label=document.createElement("strong");label.textContent=tree.evidenceLabel;
@@ -88,7 +91,7 @@ async function readElders(token,lat,lon,kind,controller){
     elderMarkers.push(m);
   }
   el("elder-status").textContent="Elder Trees: "+rows.length+
-    (kind==="property"?" modeled structural candidate display points":" pilot display points")+
+    (kind==="property"?(context.modelUsed?" structural candidate display points":" pilot evidence points (on-demand unavailable)"):" pilot display points")+
     (Number.isFinite(context.candidatePoolCount)?" · screened pool "+context.candidatePoolCount:"")+
     "; partial coverage, not a census.";
   const current=runOwner.current();
