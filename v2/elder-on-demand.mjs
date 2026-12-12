@@ -81,7 +81,7 @@ export function screenElderCandidates(result){
   reason:"CHMv2 structural screening: height, canopy size, prominence, open context and spacing. Display is thinned, not a tree census."
  });
 }
-export async function detectElderPotentials({lat,lon,acres=20,workerFactory,signal,timeoutMs=45000}){
+export async function detectElderPotentials({lat,lon,acres=20,workerFactory,signal,timeoutMs=45000,requestId="elder-selected",reuseWorker=false}){
  const bbox=elderPropertyBounds(lat,lon,acres);
  if(typeof workerFactory!=="function")return {status:"unavailable",reason:"Worker unsupported",trees:[]};
  if(signal?.aborted)return {status:"unavailable",reason:"Cancelled",trees:[]};
@@ -93,20 +93,20 @@ export async function detectElderPotentials({lat,lon,acres=20,workerFactory,sign
   const finish=(value)=>{
    if(settled)return;settled=true;
    clearTimeout(timeout);signal?.removeEventListener("abort",abort);
-   worker.terminate?.();resolve(value);
+   if(!reuseWorker)worker.terminate?.();resolve(value);
   };
   const abort=()=>finish({status:"unavailable",reason:"Cancelled",trees:[]});
   const timeout=setTimeout(()=>finish({status:"unavailable",reason:"Detector timed out; no tree absence inferred",trees:[]}),timeoutMs);
   signal?.addEventListener("abort",abort,{once:true});
   worker.onerror=e=>finish({status:"unavailable",reason:"Detector failed: "+String(e?.message||"worker error"),trees:[]});
   worker.onmessage=e=>{
-   if(e.data?.id!=="elder-selected")return;
+   if(e.data?.id!==requestId)return;
    if(!e.data.ok){finish({status:"unavailable",reason:"CHMv2 unavailable: "+String(e.data.error||"data source failure"),trees:[]});return;}
    const normalized=screenElderCandidates(e.data.result);
    finish({status:"preliminary",...normalized});
   };
   if(signal?.aborted){abort();return;}
-  try{worker.postMessage({id:"elder-selected",bbox,options:{displayPerTile:24,maxPerTile:240}})}
+  try{worker.postMessage({id:requestId,bbox,options:{displayPerTile:24,maxPerTile:240}})}
   catch(e){finish({status:"unavailable",reason:"Detector could not start: "+String(e.message||e),trees:[]});}
  });
 }
