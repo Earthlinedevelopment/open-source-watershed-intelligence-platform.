@@ -1,0 +1,24 @@
+name: V2 paired desktop-mobile core contract
+on:
+  push:
+    branches:
+      - 'v2/**'
+  pull_request:
+    paths:
+      - 'v2/**'
+      - 'tests/v2-*.test.mjs'
+      - '.github/workflows/v2-paired-core.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Paired desktop/mobile and lifecycle tests
+        run: node --test tests/v2-core-lifecycle.test.mjs tests/v2-viewport-parity.test.mjs
