@@ -20,10 +20,10 @@ test("text coordinates do not silently mean a 20-acre parcel",()=>{
 });
 test("boundary only fitted when valid, not invented",()=>{
  const bounds=[[34.1,-112.1],[34.3,-111.8]];
- const cmd=cameraInstruction({kind:"watershed",location,bounds});
+ const cmd=cameraInstruction({kind:"watershed",location,extent:{tier:"regional",kind:"verified-watershed",source:"agency basin geometry",version:"test-1",bounds}});
  assert.equal(cmd.action,"fitBounds");
  assert.deepEqual(cmd.bounds,bounds);
- assert.equal(cameraInstruction({kind:"watershed",location,bounds:[[40,1],[39,2]]}).action,"hold");
+ assert.equal(cameraInstruction({kind:"watershed",location,extent:{tier:"regional",kind:"verified-watershed",source:"agency",version:"test",bounds:[[40,1],[39,2]]}}).action,"hold");
 });
 test("region >100 acres regardless of prior zoom",()=>{
  assert.equal(selectTier({kind:"property",areaAcres:150}),"regional");
@@ -40,4 +40,17 @@ test("global coordinate edge conditions",()=>{
  for(const loc of [{lat:0,lon:179.99},{lat:0,lon:-179.99},{lat:-45,lon:170}]){
   assert.equal(cameraInstruction({kind:"city",location:loc}).action,"setView");
  }
+});
+
+test("camera rejects unproven boundaries, stale tier, and center outside extent",()=>{
+ const b=[[34.1,-112.1],[34.3,-111.8]];
+ assert.equal(cameraInstruction({kind:"city",location,bounds:b}).action,"setView");
+ assert.equal(cameraInstruction({kind:"city",location,extent:{bounds:b,tier:"regional",kind:"verified-watershed"}}).action,"hold");
+ assert.equal(cameraInstruction({kind:"city",location,extent:{bounds:b,tier:"property",kind:"verified-parcel",source:"agency",version:"1"}}).action,"hold");
+ assert.equal(cameraInstruction({kind:"city",location:{lat:20,lon:20},extent:{bounds:b,tier:"regional",kind:"geocoder-area",source:"Nominatim",version:"1"}}).action,"hold");
+});
+test("a geocoder box frames a place without claiming a precise watershed perimeter",()=>{
+ const b=[[34.1,-112.1],[34.3,-111.8]];
+ const cmd=cameraInstruction({kind:"city",location,extent:{bounds:b,tier:"regional",kind:"geocoder-area",source:"OSM Nominatim",version:"place-1"}});
+ assert.equal(cmd.action,"fitBounds");assert.equal(cmd.perimeterVerified,false);
 });
