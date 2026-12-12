@@ -20,15 +20,16 @@ function boot(){
   const document={
     getElementById:node,
     createElement(tag){return {tag,textContent:"",children:[],
-      append(child){this.children.push(child);}};}
+      append(...items){this.children.push(...items);}};}
   };
   const mapListeners={},cameraCalls=[];
-  const map={zoom:4,setView(center,zoom){cameraCalls.push({center,zoom});this.zoom=zoom;return this;},getZoom(){return this.zoom;},
+  const map={zoom:4,removeLayer(){},closePopup(){},setView(center,zoom){cameraCalls.push({center,zoom});this.zoom=zoom;return this;},getZoom(){return this.zoom;},
     on(event,fn){mapListeners[event]=fn;return this;}};
   const L={
     map(){return map;},
     tileLayer(){return {addTo(){return this;}};},
-    circleMarker(){return {addTo(){return this;},setLatLng(){return this;}};}
+    circleMarker(){return {addTo(){return this;},setLatLng(){return this;},bindPopup(){return this;}};},
+    popup(){return {setLatLng(){return this;},setContent(){return this;},openOn(){return this;}};}
   };
   const source=readFileSync(new URL("./app.mjs",import.meta.url),"utf8")
     .replace(/^import\s+[^\n]+;?\s*$/gm,"");
@@ -36,12 +37,13 @@ function boot(){
   // catching startup reference errors and selection lifecycle errors.
   const run=new Function(
     "LAYERS","createWatershedSnapshot","viewFromSnapshot","assertSameAnalysis",
-    "createRunCoordinator","cameraInstruction","applyCamera","sampleTerrainPoint","browserTerrainPixel",
+    "createRunCoordinator","cameraInstruction","applyCamera","sampleTerrainPoint","browserTerrainPixel","readElderContext",
     "document","window","L",source);
   run(LAYERS,createWatershedSnapshot,viewFromSnapshot,assertSameAnalysis,
     createRunCoordinator,cameraInstruction,applyCamera,
     async()=>({status:"unavailable",reason:"Preview network intentionally disabled in test"}),
     async()=>{throw Error("network disabled")},
+    async()=>({status:"unavailable",reason:"No pilot coverage here",trees:[]}),
     document,{L},L);
   return {node,mapListeners,listeners,map,cameraCalls};
 }
@@ -78,4 +80,12 @@ test("one map camera does not move just because evidence updates asynchronously"
  await Promise.resolve();
  await Promise.resolve();
  assert.equal(ui.cameraCalls.length,initial);
+});
+
+test("crosshair selection produces navigation popup without changing map zoom",()=>{
+ const ui=boot();
+ ui.map.zoom=16;
+ ui.mapListeners.click({latlng:{lat:34.21568,lng:-111.93066}});
+ assert.equal(ui.map.zoom,16);
+ assert.match(ui.node("elder-status").textContent,/checking pilot evidence/);
 });
