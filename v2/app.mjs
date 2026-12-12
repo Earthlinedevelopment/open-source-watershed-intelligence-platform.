@@ -17,7 +17,7 @@ function showPoint(lat,lon,zoom=11){
   if(!assertSameAnalysis(mapView,waterView))throw new Error("Earthline V2 analysis view mismatch");
   el("coords").textContent=lat.toFixed(5)+", "+lon.toFixed(5);
   el("coverage-status").textContent=snapshot.status==="verified"?"Verified coverage":"Scientific coverage unverified";
-  el("coverage-status").className=coverage.status==="ready"?"chip good":"chip bad";
+  el("coverage-status").className=snapshot.status==="verified"?"chip good":"chip bad";
   el("layer-status").replaceChildren();
   const list=document.createElement("ul");
   for(const name of LAYERS){
