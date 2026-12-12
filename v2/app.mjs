@@ -7,7 +7,7 @@ import {readElderContext} from "./elder-source.mjs";
 import {detectElderPotentials,mergeElderEvidence} from "./elder-on-demand.mjs";
 const el=id=>document.getElementById(id);
 const names={terrain:"Terrain",flow:"Water paths",contours:"Elevation contours",aquifer:"Aquifer evidence",elderTrees:"Elder trees",exclusions:"No-build exclusions"};
-let map,marker,lookupBusy=false,selectionSequence=0,activeTerrain=null,activeElders=null,elderMarkers=[],sharedElderWorker=null;
+let map,marker,lookupController=null,selectionSequence=0,activeTerrain=null,activeElders=null,elderMarkers=[],sharedElderWorker=null;
 function reuseElderWorker(url){
   if(!sharedElderWorker){
     const worker=new Worker(url,{type:"module"});
@@ -176,12 +176,13 @@ function coordinates(query){
 }
 async function lookup(query){
   // Single explicit lookup; no autocomplete, systematic scraping or bulk requests.
-  if(lookupBusy)return;
-  lookupBusy=true;
+  lookupController?.abort();
+  const ctrl=new AbortController();
+  lookupController=ctrl;
   const requestGeneration=selectionSequence;
   try{
     el("map-status").textContent="Looking up place…";
-    const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),9000);
+    const timeout=setTimeout(()=>ctrl.abort(),9000);
     let response;
     try{response=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="+encodeURIComponent(query),{signal:ctrl.signal,headers:{Accept:"application/json"}})}
     finally{clearTimeout(timeout)}
@@ -189,7 +190,7 @@ async function lookup(query){
     const places=await response.json();
     if(!Array.isArray(places)||!places.length)throw new Error("Place not found; try latitude, longitude");
     const lat=Number(places[0].lat),lon=Number(places[0].lon);
-    if(requestGeneration!==selectionSequence)return;
+    if(ctrl!==lookupController || requestGeneration!==selectionSequence)return;
     const p=places[0], bb=p.boundingbox;
     // Nominatim bounding boxes describe the place result, NOT a watershed
     // or cadastral boundary. Invalid/unavailable geometry falls back to point.
@@ -206,9 +207,9 @@ async function lookup(query){
     showPoint(lat,lon,"city",extent);
     el("map-status").textContent="Located "+String(p.display_name||query).slice(0,130)+
       ". Place bounds are not a verified watershed perimeter.";
-  }catch(e){if(requestGeneration!==selectionSequence)return;
+  }catch(e){if(ctrl!==lookupController || requestGeneration!==selectionSequence)return;
     el("map-status").textContent=e.name==="AbortError"?"Place lookup timed out":e.message}
-  finally{lookupBusy=false}
+  finally{if(ctrl===lookupController)lookupController=null}
 }
 function start(){
   if(!window.L){el("map-status").textContent="Map library did not load";return}
