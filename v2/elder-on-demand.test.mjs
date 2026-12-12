@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {elderPropertyBounds,screenElderCandidates,detectElderPotentials,ELDER_MODEL} from "./elder-on-demand.mjs";
+import {elderPropertyBounds,screenElderCandidates,detectElderPotentials,mergeElderEvidence,ELDER_MODEL} from "./elder-on-demand.mjs";
 test("worldwide locations are not limited to pilot polygons",()=>{
  for(const [lat,lon] of [[34.21568,-111.93066],[18.79,98.99],[10.05,105.75],[43.6,-72.9],[-33.86,151.2]]){
   const b=elderPropertyBounds(lat,lon);
@@ -64,4 +64,29 @@ test("reused CHMv2 worker does not publish a previous selection's late response"
  assert.equal(result.candidatePoolCount,3);
  assert.equal(worker.terminated,0);
  assert.deepEqual(messages.map(m=>m.id),["first","second"]);
+});
+
+test("observed and LiDAR records override nearby modeled candidates; count owner remains separate",()=>{
+ const strongest={id:"verified-1",lat:34.2,lon:-111.9,classification:"verified",evidenceLabel:"Verified Elder Tree"};
+ const lidar={id:"lidar-1",lat:34.21,lon:-111.9,classification:"lidar-candidate",evidenceLabel:"LiDAR structural candidate"};
+ const model={status:"preliminary",source:"CHMv2",method:"on-demand",license:"CC BY 4.0",
+  candidatePoolCount:450,trees:[{id:"near",lat:34.20001,lon:-111.9,classification:"candidate"},{id:"far",lat:34.23,lon:-111.9,classification:"candidate"}]};
+ const pilot={status:"preliminary",source:"pilot",version:"17118",method:"survey+LiDAR",license:"terms",
+  trees:[strongest,lidar]};
+ const combined=mergeElderEvidence(model,pilot);
+ assert.equal(combined.status,"preliminary");
+ assert.equal(combined.trees.length,3);
+ assert.ok(combined.trees.some(x=>x.id==="verified-1"));
+ assert.ok(combined.trees.some(x=>x.id==="lidar-1"));
+ assert.ok(!combined.trees.some(x=>x.id==="near"));
+ assert.equal(combined.candidatePoolCount,450);
+ assert.equal(combined.modelUsed,true);
+});
+test("pilot evidence survives CHMv2 outage without claiming screening success",()=>{
+ const result=mergeElderEvidence({status:"unavailable",reason:"proxy unavailable"},
+   {status:"preliminary",source:"pilot",version:"17118",license:"terms",method:"survey",trees:[{id:"v",classification:"verified"}]});
+ assert.equal(result.status,"preliminary");
+ assert.equal(result.modelUsed,false);
+ assert.equal(result.trees.length,1);
+ assert.match(result.reason,/CHMv2 screening failed/);
 });
