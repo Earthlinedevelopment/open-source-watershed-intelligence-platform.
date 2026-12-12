@@ -97,3 +97,35 @@ jobs:
             v2/screenshots/
             /tmp/earthline-v2-server.log
           if-no-files-found: warn
+
+  elder-chmv2-real-transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Confirm authoritative CHMv2 range transport at three geographic sites
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://ccucaqwbdsskcwxxbqiz.supabase.co/functions/v1/earthline-chmv2-range"
+          for item in "arizona:0231022001" "vermont:0302321131" "thailand:1322120220"; do
+            name="${item%%:*}"
+            quadkey="${item##*:}"
+            body="$(mktemp)"
+            head="$(mktemp)"
+            code="$(curl -L -sS --retry 1 --max-time 35 \
+              -H "Origin: https://earthlinedevelopment.org" \
+              -H "Range: bytes=0-4095" \
+              -D "$head" -o "$body" -w "%{http_code}" "$base?q=$quadkey")"
+            if [[ "$code" != "206" || ! -s "$body" ]]; then
+              echo "FAIL ${name}: proxy returned ${code}, expected 206 with content"
+              cat "$head"
+              exit 1
+            fi
+            if ! grep -Eiq "^content-range: bytes 0-4095/" "$head"; then
+              echo "FAIL ${name}: missing or wrong partial-content range"
+              cat "$head"
+              exit 1
+            fi
+            echo "PASS ${name}: bounded CHMv2 COG byte range retrieved"
+            rm -f "$body" "$head"
+          done
