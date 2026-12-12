@@ -42,3 +42,26 @@ test("source research weights and spacing retained",()=>{
  assert.equal(ELDER_MODEL.refinedMinimumSpacingM,10);
  assert.equal(ELDER_MODEL.currentCandidatePriorPerCanopyHa,15);
 });
+
+test("reused CHMv2 worker does not publish a previous selection's late response",async()=>{
+ const messages=[],worker={terminated:0,terminate(){this.terminated++},
+  postMessage(m){messages.push(m);}
+ };
+ const workerFactory=()=>worker;
+ const firstAbort=new AbortController();
+ const first=detectElderPotentials({
+  lat:34.2,lon:-111.9,requestId:"first",signal:firstAbort.signal,reuseWorker:true,workerFactory
+ });
+ firstAbort.abort();
+ assert.equal((await first).status,"unavailable");
+ const second=detectElderPotentials({
+  lat:18.79,lon:98.99,requestId:"second",reuseWorker:true,workerFactory
+ });
+ worker.onmessage({data:{id:"first",ok:true,result:{features:[],earthline:{candidate_pool_count:400}}}});
+ worker.onmessage({data:{id:"second",ok:true,result:{features:[],earthline:{candidate_pool_count:3}}}});
+ const result=await second;
+ assert.equal(result.status,"preliminary");
+ assert.equal(result.candidatePoolCount,3);
+ assert.equal(worker.terminated,0);
+ assert.deepEqual(messages.map(m=>m.id),["first","second"]);
+});
