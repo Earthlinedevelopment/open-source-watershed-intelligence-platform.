@@ -44,9 +44,9 @@ for(const [engineName,engine] of Object.entries({chromium,firefox,webkit})){
     });
     if(result.horizontalOverflow)throw Error("Unexpected horizontal scroll");
     if(result.mapWidth<220||result.inputWidth<120)throw Error("Map or input too narrow");
-    if(scenario.width<=700 && result.mapHeight<scenario.height*0.6)
+    if(scenario.width<=900 && result.mapHeight<scenario.height*0.6)
       throw Error("Mobile map uses less than 60% of viewport height");
-    if(scenario.width>700&&result.mapWidth<scenario.width*.65)
+    if(scenario.width>900&&result.mapWidth<scenario.width*.65)
       throw Error("Desktop map uses less than 65% of viewport width");
     await page.locator("#place").fill("34.21403, -111.93889");
     await page.getByRole("button",{name:"Locate"}).click();
