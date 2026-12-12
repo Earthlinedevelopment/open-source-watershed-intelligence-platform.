@@ -111,3 +111,39 @@ export async function detectElderPotentials({lat,lon,acres=20,workerFactory,sign
   catch(e){finish({status:"unavailable",reason:"Detector could not start: "+String(e.message||e),trees:[]});}
  });
 }
+
+/**
+ * One evidence hierarchy, not two competing Elder layers. CHMv2 supplies
+ * regional structural potentials; observed verified/LiDAR records always win.
+ * The display is a subset and its count is not a tree census.
+ */
+export function mergeElderEvidence(modeled,pilot){
+ const hasModel=modeled?.status==="preliminary";
+ const hasPilot=pilot?.status==="preliminary";
+ if(!hasModel&&!hasPilot)return {
+  status:"unavailable",trees:[],reason:"CHMv2: "+String(modeled?.reason||"unavailable")+
+   "; pilot records: "+String(pilot?.reason||"unavailable")
+ };
+ const stronger=hasPilot?pilot.trees.filter(x=>
+  x.classification==="verified"||x.classification==="lidar-candidate"):[];
+ const modelTrees=hasModel?modeled.trees:[];
+ const filtered=modelTrees.filter(m=>
+  !stronger.some(p=>elderDistanceMetres(m,p)<ELDER_MODEL.refinedMinimumSpacingM));
+ const supplementary=hasPilot&&!hasModel?
+  pilot.trees.filter(x=>x.classification!=="verified"&&x.classification!=="lidar-candidate"):[];
+ return {
+  status:"preliminary",
+  trees:[...stronger,...filtered,...supplementary],
+  displayCount:stronger.length+filtered.length+supplementary.length,
+  candidatePoolCount:hasModel?modeled.candidatePoolCount:null,
+  modelUsed:hasModel,
+  source:[hasModel&&modeled.source,hasPilot&&pilot.source].filter(Boolean).join(" + "),
+  version:[hasModel&&ELDER_MODEL.version,hasPilot&&pilot.version].filter(Boolean).join(" + "),
+  license:[hasModel&&ELDER_MODEL.license,hasPilot&&pilot.license].filter(Boolean).join(" + "),
+  method:[hasModel&&modeled.method,hasPilot&&pilot.method].filter(Boolean).join(" + "),
+  coverageComplete:false,
+  reason:hasModel?
+   "On-demand CHMv2 structural candidate screening with verified/LiDAR pilot records retained; model age unverified; display not census.":
+   "Only incomplete pilot evidence is available. On-demand CHMv2 screening failed: "+String(modeled?.reason||"unavailable")
+ };
+}
