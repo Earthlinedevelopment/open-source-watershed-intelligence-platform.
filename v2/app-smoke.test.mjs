@@ -37,13 +37,14 @@ function boot(){
   // catching startup reference errors and selection lifecycle errors.
   const run=new Function(
     "LAYERS","createWatershedSnapshot","viewFromSnapshot","assertSameAnalysis",
-    "createRunCoordinator","cameraInstruction","applyCamera","sampleTerrainPoint","browserTerrainPixel","readElderContext",
+    "createRunCoordinator","cameraInstruction","applyCamera","sampleTerrainPoint","browserTerrainPixel","readElderContext","detectElderPotentials",
     "document","window","L",source);
   run(LAYERS,createWatershedSnapshot,viewFromSnapshot,assertSameAnalysis,
     createRunCoordinator,cameraInstruction,applyCamera,
     async()=>({status:"unavailable",reason:"Preview network intentionally disabled in test"}),
     async()=>{throw Error("network disabled")},
     async()=>({status:"unavailable",reason:"No pilot coverage here",trees:[]}),
+    async()=>({status:"unavailable",reason:"Synthetic detector not connected to actual worker",trees:[]}),
     document,{L},L);
   return {node,mapListeners,listeners,map,cameraCalls};
 }
@@ -87,5 +88,5 @@ test("crosshair selection produces navigation popup without changing map zoom",(
  ui.map.zoom=16;
  ui.mapListeners.click({latlng:{lat:34.21568,lng:-111.93066}});
  assert.equal(ui.map.zoom,16);
- assert.match(ui.node("elder-status").textContent,/checking pilot evidence/);
+ assert.match(ui.node("elder-status").textContent,/checking structural evidence/);
 });
