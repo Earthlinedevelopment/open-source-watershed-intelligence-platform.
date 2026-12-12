@@ -95,7 +95,8 @@ test("crosshair selection produces navigation popup without changing map zoom",(
 test("Property crosshair invokes global CHMv2 instead of pilot-only evidence",()=>{
  const ui=boot();
  ui.mapListeners.click({latlng:{lat:34.21568,lng:-111.93066}});
- assert.equal(ui.elderRuns.at(-1),"on-demand");
+ assert.ok(ui.elderRuns.includes("on-demand"),"Property must invoke global CHMv2");
+ assert.ok(ui.elderRuns.includes("pilot"),"Property must preserve existing verified evidence");
  ui.node("place").value="34.21568, -111.93066";
  ui.listeners.get("locator:submit")({preventDefault(){}});
  assert.equal(ui.elderRuns.at(-1),"pilot");
