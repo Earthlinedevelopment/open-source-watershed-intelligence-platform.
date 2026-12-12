@@ -23,14 +23,20 @@ function geodesicSignedAngle(a,b,c){
   return Math.atan2(Math.abs(cross),ux)*180/Math.PI;
 }
 function segmentCross(a,b,c,d){
-  // Conservative local projection for small sites.
+  // Only true intersections or touching endpoints; non-overlapping collinear
+  // segments are NOT self-crossings.
   const origin=a[0],shift=lon=>{let x=lon;while(x-origin>180)x-=360;while(x-origin< -180)x+=360;return x;};
   const A=[shift(a[0]),a[1]],B=[shift(b[0]),b[1]],C=[shift(c[0]),c[1]],D=[shift(d[0]),d[1]];
-  const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
-  const x=cross(A,B,C),y=cross(A,B,D),z=cross(C,D,A),w=cross(C,D,B);
-  if(Math.abs(x)<1e-12||Math.abs(y)<1e-12||Math.abs(z)<1e-12||Math.abs(w)<1e-12)
-    return true; // any close interaction is conservatively flagged
-  return (x>0)!==(y>0)&&(z>0)!==(w>0);
+  const orient=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+  const on=(p,q,r)=>q[0]>=Math.min(p[0],r[0])-1e-12 &&
+    q[0]<=Math.max(p[0],r[0])+1e-12 &&
+    q[1]>=Math.min(p[1],r[1])-1e-12 &&
+    q[1]<=Math.max(p[1],r[1])+1e-12;
+  const x=orient(A,B,C),y=orient(A,B,D),z=orient(C,D,A),w=orient(C,D,B);
+  const sign=v=>Math.abs(v)<1e-12?0:Math.sign(v);
+  if(sign(x)!==sign(y)&&sign(z)!==sign(w))return true;
+  return (sign(x)===0&&on(A,C,B)) || (sign(y)===0&&on(A,D,B)) ||
+    (sign(z)===0&&on(C,A,D)) || (sign(w)===0&&on(C,B,D));
 }
 export function inspectSwaleShape(coordinates,{
   minimumLengthMetres=5, maximumDetourRatio=3, maximumTurnDegrees=135
