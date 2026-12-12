@@ -141,7 +141,7 @@ async function readPreliminaryTerrain(token,lat,lon,controller){
   if(!runOwner.publish(token,snapshot))return;
   renderEvidence(snapshot);
 }
-function showPoint(lat,lon,kind="city"){
+function showPoint(lat,lon,kind="city",extent=null){
   activeTerrain?.abort();
   activeElders?.abort();
   clearElders();
@@ -153,7 +153,7 @@ function showPoint(lat,lon,kind="city"){
   const snapshot=createWatershedSnapshot({location:{lat,lon},runId,selectionId});
   if(!runOwner.publish(token,snapshot))return;
   renderEvidence(snapshot);
-  const camera=cameraInstruction({kind,location:{lat,lon},currentZoom:map.getZoom()});
+  const camera=cameraInstruction({kind,location:{lat,lon},extent,currentZoom:map.getZoom()});
   applyCamera(map,camera);
   if(marker)marker.setLatLng([lat,lon]);
   else marker=L.circleMarker([lat,lon],{radius:9,color:"#ffffff",weight:2,fillColor:"#19b2e5",fillOpacity:.9}).addTo(map);
@@ -190,7 +190,20 @@ async function lookup(query){
     if(!Array.isArray(places)||!places.length)throw new Error("Place not found; try latitude, longitude");
     const lat=Number(places[0].lat),lon=Number(places[0].lon);
     if(requestGeneration!==selectionSequence)return;
-    showPoint(lat,lon,"city");el("map-status").textContent="Located "+String(places[0].display_name||query).slice(0,130);
+    const p=places[0], bb=p.boundingbox;
+    // Nominatim bounding boxes describe the place result, NOT a watershed
+    // or cadastral boundary. Invalid/unavailable geometry falls back to point.
+    const values=Array.isArray(bb)&&bb.length===4?bb.map(Number):[];
+    const bounds=values.length===4&&values.every(Number.isFinite)
+      ?[[values[0],values[2]],[values[1],values[3]]]:null;
+    const extent=bounds?{
+      bounds,tier:"regional",kind:"geocoder-area",
+      source:"OpenStreetMap Nominatim place bounds",
+      version:String(p.osm_type||"place")+":"+String(p.osm_id||p.place_id||"unknown")
+    }:null;
+    showPoint(lat,lon,"city",extent);
+    el("map-status").textContent="Located "+String(p.display_name||query).slice(0,130)+
+      ". Place bounds are not a verified watershed perimeter.";
   }catch(e){if(requestGeneration!==selectionSequence)return;
     el("map-status").textContent=e.name==="AbortError"?"Place lookup timed out":e.message}
   finally{lookupBusy=false}
