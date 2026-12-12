@@ -41,6 +41,7 @@ jobs:
           node --check v2/elder-source.test.mjs
           node --check v2/elder-on-demand.mjs
           node --check v2/elder-on-demand.test.mjs
+          node --check v2/chmv2-worker.mjs
           node --check v2/browser-acceptance.mjs
       - name: Run V2 evidence-gate tests
         run: node --test v2/*.test.mjs
@@ -64,10 +65,10 @@ jobs:
           npx playwright install --with-deps chromium firefox webkit
       - name: Serve isolated V2 preview
         run: |
-          python3 -m http.server 8765 --bind 127.0.0.1 --directory v2 > /tmp/earthline-v2-server.log 2>&1 &
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory . > /tmp/earthline-v2-server.log 2>&1 &
           echo $! > /tmp/earthline-v2-server.pid
           for n in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8765/ >/dev/null; then exit 0; fi
+            if curl -fsS http://127.0.0.1:8765/v2/ >/dev/null; then exit 0; fi
             sleep 1
           done
           cat /tmp/earthline-v2-server.log
