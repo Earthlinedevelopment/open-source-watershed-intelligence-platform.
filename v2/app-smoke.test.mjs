@@ -37,7 +37,7 @@ function boot(){
   // catching startup reference errors and selection lifecycle errors.
   const run=new Function(
     "LAYERS","createWatershedSnapshot","viewFromSnapshot","assertSameAnalysis",
-    "createRunCoordinator","cameraInstruction","applyCamera","sampleTerrainPoint","browserTerrainPixel","readElderContext","detectElderPotentials",
+    "createRunCoordinator","cameraInstruction","applyCamera","sampleTerrainPoint","browserTerrainPixel","readElderContext","detectElderPotentials","mergeElderEvidence",
     "document","window","L",source);
   run(LAYERS,createWatershedSnapshot,viewFromSnapshot,assertSameAnalysis,
     createRunCoordinator,cameraInstruction,applyCamera,
@@ -45,6 +45,7 @@ function boot(){
     async()=>{throw Error("network disabled")},
     async()=>{elderRuns.push("pilot");return {status:"unavailable",reason:"No pilot coverage here",trees:[]};},
     async()=>{elderRuns.push("on-demand");return {status:"unavailable",reason:"Synthetic detector not connected to actual worker",trees:[]};},
+    (modeled,pilot)=>modeled.status==="preliminary"?modeled:pilot,
     document,{L},L);
   return {node,mapListeners,listeners,map,cameraCalls,elderRuns};
 }
