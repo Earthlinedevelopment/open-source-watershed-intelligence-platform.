@@ -77,3 +77,11 @@ The user explicitly states: **"THE CROSS NAVIGATION POP UP IS NOT BLOCKING THE M
 - **GitHub Pages publication:** https://github.com/Earthlinedevelopment/open-source-watershed-intelligence-platform./actions/runs/48928818020 — success.
 - **V1 homepage file preserved:** source blob SHA `e17e39c9274be7ddd8233e8db3ddf15126ca97fd` unchanged. This is a V2 preview repair only; the user's V1 screenshots continue to show a different build.
 - **Still NOT certified:** no property-specific Arizona Elder completeness, verified tree ages, worldwide Elder dataset coverage, actual phones, final visual signoff, or production V2 hydrology. Do not present 30/30 browser smoke tests as these certifications.
+
+## Camera and code-governance requirement — 2026-12-12
+- **Reorganize, never scab**: existing accepted functions, tests and data sources are the baseline. Camera, hydrology, Elder Tree, branding and report functions each have one canonical V2 owner. Do not attach parallel camera controllers or synthetic perimeters.
+- Camera policy source: `v2/camera-policy.mjs`; search/map/property actions all submit the same camera command.
+- A precise **watershed** or **parcel** perimeter may be shown only from an independently verified polygon with source, version and spatial validity; bounding boxes are viewport aids only. Never label a city/place geocoder rectangle as a watershed or cadastral perimeter. No GPS point or arbitrary acre-sized box is a property boundary.
+- Camera commands require typed source extents and a center within them, with a matching analysis tier. Invalid or mismatched extents fail closed and never invent boundaries.
+- Map panning, wheel/pinch zoom and panel reflow do not alter analysis ownership. Only intentional selection changes move the camera.
+- Desktop + tablet + phone test gate and no production promotion without real visual/source evidence remain mandatory.
