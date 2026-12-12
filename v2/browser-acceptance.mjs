@@ -1,7 +1,8 @@
 import { chromium, firefox, webkit } from "playwright";
 import { mkdir } from "node:fs/promises";
 
-const BASE="http://127.0.0.1:8765/";
+const BASE=process.env.V2_BASE_URL || "http://127.0.0.1:8765/";
+const SCOPE=process.env.V2_TEST_SCOPE || "local";
 const scenarios=[
  {name:"desktop-1440",width:1440,height:900,isMobile:false,hasTouch:false},
  {name:"desktop-1366",width:1366,height:768,isMobile:false,hasTouch:false},
@@ -52,12 +53,12 @@ for(const [engineName,engine] of Object.entries({chromium,firefox,webkit})){
     await page.getByRole("button",{name:"Locate"}).click();
     await page.waitForFunction(() => document.querySelector("#coords")?.textContent?.includes("34.21403, -111.93889"),null,{timeout:10000});
     if(errors.length)throw Error("Uncaught browser exception: "+errors.join("; "));
-    await page.screenshot({path:"v2/screenshots/"+engineName+"-"+scenario.name+".png",fullPage:true});
+    await page.screenshot({path:"v2/screenshots/"+SCOPE+"-"+engineName+"-"+scenario.name+".png",fullPage:true});
     process.stdout.write("PASS "+engineName+" "+scenario.name+"\n");
    }catch(e){
     failures.push(engineName+" "+scenario.name+": "+e.message);
     process.stderr.write("FAIL "+engineName+" "+scenario.name+": "+e.message+"\n");
-    await page.screenshot({path:"v2/screenshots/"+engineName+"-"+scenario.name+"-failure.png"}).catch(()=>{});
+    await page.screenshot({path:"v2/screenshots/"+SCOPE+"-"+engineName+"-"+scenario.name+"-failure.png"}).catch(()=>{});
    }finally{await context.close();}
   }
  }finally{await browser.close();}
