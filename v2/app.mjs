@@ -203,6 +203,11 @@ function start(){
     attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
   }).addTo(map);
   map.on("click",e=>showPoint(e.latlng.lat,e.latlng.lng,"crosshair"));
+  el("property-action").addEventListener("click",()=>{
+    const center=map.getCenter();
+    showPoint(center.lat,center.lng,"crosshair");
+    el("map-status").textContent="Property-scale inspection at map crosshair; evidence remains preliminary.";
+  });
   map.on("tileerror",()=>{el("map-status").textContent="Map tiles unavailable; coordinates can still be inspected"});
   el("locator").addEventListener("submit",e=>{
     e.preventDefault();
