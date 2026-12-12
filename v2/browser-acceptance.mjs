@@ -52,6 +52,14 @@ for(const [engineName,engine] of Object.entries({chromium,firefox,webkit})){
     await page.locator("#place").fill("34.21403, -111.93889");
     await page.getByRole("button",{name:"Locate"}).click();
     await page.waitForFunction(() => document.querySelector("#coords")?.textContent?.includes("34.21403, -111.93889"),null,{timeout:10000});
+    const logo=page.locator(".approved-logo");
+    await logo.waitFor({state:"visible",timeout:10000});
+    if(!await logo.evaluate(x=>x instanceof HTMLImageElement && x.naturalWidth>0))
+      throw Error("Approved original logo not loaded");
+    if(!await page.locator("svg symbol#orb").count())
+      throw Error("Original Search Orb SVG definition missing");
+    if(!await page.getByRole("button",{name:"Analyze property at map crosshair"}).isVisible())
+      throw Error("Approved Property analysis action unavailable");
     // The approved crosshair interaction must actually appear when selecting map land.
     const bounds=await page.locator("#map").boundingBox();
     if(!bounds)throw Error("Map has no interactive bounds");
