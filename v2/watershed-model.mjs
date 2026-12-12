@@ -14,20 +14,23 @@ export const WATER_TOPICS = Object.freeze([
 
 function isRecord(x) {return x !== null && typeof x==="object" && !Array.isArray(x);}
 function evidence(topic, input) {
-  const known=isRecord(input) && input.status==="verified" &&
+  const provenance=isRecord(input) &&
     typeof input.source==="string" && input.source.trim().length>0 &&
     typeof input.version==="string" && input.version.trim().length>0 &&
     typeof input.license==="string" && input.license.trim().length>0 &&
     typeof input.method==="string" && input.method.trim().length>0 &&
     Object.hasOwn(input,"value") && input.value!==null && input.value!==undefined;
+  const state=provenance && input.status==="verified" ? "verified"
+    : provenance && input.status==="preliminary" ? "preliminary" : "unavailable";
+  const exists=state!=="unavailable";
   return Object.freeze({
-    topic, status:known?"verified":"unavailable",
-    value:known?structuredClone(input.value):null,
-    source:known?input.source:null,
-    version:known?input.version:null,
-    license:known?input.license:null,
-    method:known?input.method:null,
-    reason:known?null:(input?.reason||"No verified evidence")
+    topic,status:state,
+    value:exists?structuredClone(input.value):null,
+    source:exists?input.source:null,
+    version:exists?input.version:null,
+    license:exists?input.license:null,
+    method:exists?input.method:null,
+    reason:state==="verified"?null:(input?.reason||"Scientific verification incomplete")
   });
 }
 export function createWatershedSnapshot({location,selectionId,runId,observations={}}) {
