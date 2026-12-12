@@ -58,3 +58,12 @@ Do not push this V2 branch to production or merge solely because CI is green. Be
 - **Screenshot provenance**: compare exact URL, displayed build fingerprint and screenshot to V2 branch. The supplied screenshots show V1 logo, brass gauges, old controls and satellite overlays; the V2 static preview at `/v2-preview/` is a Leaflet engineering page with explicit "V2 preview" and unverified-data notices. A screenshot of V1 is not proof of V2 acceptance and vice versa.
 - **No changed result = no retest request**: require deployed commit/blob SHA, a reproducible defect-to-fix trace, before/after desktop and mobile screenshots, browser matrix, layer/source audit and honest release verdict before asking the user for additional acceptance testing.
 - **State**: preview infrastructure is deployed and 30 browser smoke checks passed, but **product is NOT READY FOR USER ACCEPTANCE**. Do not promote V2 to production or claim Elder/worm hydrology complete.
+
+## User correction — crosshair navigation popup (2026-12-12)
+**OVERRIDES the immediately preceding incorrect popup diagnosis.**
+The user explicitly states: **"THE CROSS NAVIGATION POP UP IS NOT BLOCKING THE MAP, IT IS MISSING."**
+- Correct symptom: a crosshair/navigation popup the user expects is **absent** in the reported experience, not present and obstructing.
+- Do **not** remove that requested interaction on the premise that it is intrusive. Previous recommendation to eliminate it is withdrawn.
+- The current historical source inspection found a V1 crosshair-movement hint in `earthline-launch-16872.js`; this does NOT establish that it is the specific missing popup. Distinguish expected crosshair navigation popup from generic onboarding hints and regional corridor detail bubbles.
+- Acceptance: identify the approved popup's exact trigger, message, anchoring and behavior from the accepted baseline/user evidence; restore correct desktop/mobile availability without camera jumps or covering critical map controls, and verify by screenshots plus automated interaction tests.
+- Elder Tree data completeness remains a separate unresolved issue.
