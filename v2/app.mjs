@@ -2,6 +2,7 @@ import {LAYERS} from "./global-core.mjs";
 import {createWatershedSnapshot,viewFromSnapshot,assertSameAnalysis} from "./watershed-model.mjs";
 import {createRunCoordinator} from "./release-gates.mjs";
 import {sampleTerrainPoint,browserTerrainPixel} from "./terrain-source.mjs";
+import {cameraInstruction,applyCamera} from "./camera-policy.mjs";
 const el=id=>document.getElementById(id);
 const names={terrain:"Terrain",flow:"Water paths",contours:"Elevation contours",aquifer:"Aquifer evidence",elderTrees:"Elder trees",exclusions:"No-build exclusions"};
 let map,marker,lookupBusy=false,selectionSequence=0,activeTerrain=null;
@@ -47,7 +48,7 @@ async function readPreliminaryTerrain(token,lat,lon,controller){
   if(!runOwner.publish(token,snapshot))return;
   renderEvidence(snapshot);
 }
-function showPoint(lat,lon,zoom=11){
+function showPoint(lat,lon,kind="city"){
   activeTerrain?.abort();
   selectionSequence++;
   const runId="preview-"+selectionSequence, selectionId=lat.toFixed(6)+","+lon.toFixed(6);
@@ -55,7 +56,8 @@ function showPoint(lat,lon,zoom=11){
   const snapshot=createWatershedSnapshot({location:{lat,lon},runId,selectionId});
   if(!runOwner.publish(token,snapshot))return;
   renderEvidence(snapshot);
-  map.setView([lat,lon],zoom);
+  const camera=cameraInstruction({kind,location:{lat,lon},currentZoom:map.getZoom()});
+  applyCamera(map,camera);
   if(marker)marker.setLatLng([lat,lon]);
   else marker=L.circleMarker([lat,lon],{radius:9,color:"#ffffff",weight:2,fillColor:"#19b2e5",fillOpacity:.9}).addTo(map);
   activeTerrain=new AbortController();
@@ -86,7 +88,7 @@ async function lookup(query){
     if(!Array.isArray(places)||!places.length)throw new Error("Place not found; try latitude, longitude");
     const lat=Number(places[0].lat),lon=Number(places[0].lon);
     if(requestGeneration!==selectionSequence)return;
-    showPoint(lat,lon,10);el("map-status").textContent="Located "+String(places[0].display_name||query).slice(0,130);
+    showPoint(lat,lon,"city");el("map-status").textContent="Located "+String(places[0].display_name||query).slice(0,130);
   }catch(e){if(requestGeneration!==selectionSequence)return;
     el("map-status").textContent=e.name==="AbortError"?"Place lookup timed out":e.message}
   finally{lookupBusy=false}
@@ -98,17 +100,17 @@ function start(){
     maxZoom:19,
     attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
   }).addTo(map);
-  map.on("click",e=>showPoint(e.latlng.lat,e.latlng.lng,map.getZoom()));
+  map.on("click",e=>showPoint(e.latlng.lat,e.latlng.lng,"crosshair"));
   map.on("tileerror",()=>{el("map-status").textContent="Map tiles unavailable; coordinates can still be inspected"});
   el("locator").addEventListener("submit",e=>{
     e.preventDefault();
     const q=el("place").value.trim();
     const point=coordinates(q);
-    if(point){showPoint(point.lat,point.lon,11);el("map-status").textContent="Coordinates located";return}
+    if(point){showPoint(point.lat,point.lon,"region");el("map-status").textContent="Coordinates located";return}
     if(/^[-+\d., ]+$/.test(q)){el("map-status").textContent="Invalid coordinates. Use latitude, longitude.";return}
     lookup(q);
   });
-  showPoint(13.7563,100.5018,4);
+  showPoint(13.7563,100.5018,"region");
   el("map-status").textContent="Map ready. Select a point or locate a place.";
 }
 start();
