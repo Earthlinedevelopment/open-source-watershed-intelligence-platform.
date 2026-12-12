@@ -1,7 +1,7 @@
 import { chromium, firefox, webkit } from "playwright";
 import { mkdir } from "node:fs/promises";
 
-const BASE=process.env.V2_BASE_URL || "http://127.0.0.1:8765/";
+const BASE=process.env.V2_BASE_URL || "http://127.0.0.1:8765/v2/";
 const SCOPE=process.env.V2_TEST_SCOPE || "local";
 const scenarios=[
  {name:"desktop-1440",width:1440,height:900,isMobile:false,hasTouch:false},
