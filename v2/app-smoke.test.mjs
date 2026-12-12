@@ -67,6 +67,31 @@ test("coordinate search selects arbitrary globally valid site",()=>{
   assert.match(ui.node("coords").textContent,/-41\.29000, 174\.78000/);
 });
 
+test("newer place lookup supersedes an unfinished lookup without stale camera movement",async()=>{
+ const pending=[];
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=(url,{signal})=>new Promise((resolve,reject)=>{
+   pending.push({url,signal,resolve,reject});
+ });
+ try{
+   const ui=boot();
+   ui.node("place").value="Rutland, Vermont";
+   ui.listeners.get("locator:submit")({preventDefault(){}});
+   assert.equal(pending.length,1);
+   ui.node("place").value="Chiang Mai, Thailand";
+   ui.listeners.get("locator:submit")({preventDefault(){}});
+   assert.equal(pending.length,2,"second search must start immediately");
+   assert.equal(pending[0].signal.aborted,true,"old request must be cancelled");
+   pending[1].resolve({ok:true,json:async()=>[{lat:"18.79",lon:"98.99",display_name:"Chiang Mai"}]});
+   await new Promise(resolve=>setImmediate(resolve));
+   assert.match(ui.node("coords").textContent,/18\\.79000, 98\\.99000/);
+   const settled=ui.cameraCalls.length;
+   pending[0].resolve({ok:true,json:async()=>[{lat:"43.61",lon:"-72.97",display_name:"Rutland"}]});
+   await new Promise(resolve=>setImmediate(resolve));
+   assert.equal(ui.cameraCalls.length,settled,"stale search cannot change camera");
+ }finally{globalThis.fetch=originalFetch;}
+});
+
 test("camera reverts to regional framing after Property crosshair selection",()=>{
  const ui=boot();
  ui.map.zoom=17;
