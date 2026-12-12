@@ -4,9 +4,18 @@ import {createRunCoordinator} from "./release-gates.mjs";
 import {sampleTerrainPoint,browserTerrainPixel} from "./terrain-source.mjs";
 import {cameraInstruction,applyCamera} from "./camera-policy.mjs";
 import {readElderContext} from "./elder-source.mjs";
+import {detectElderPotentials,mergeElderEvidence} from "./elder-on-demand.mjs";
 const el=id=>document.getElementById(id);
 const names={terrain:"Terrain",flow:"Water paths",contours:"Elevation contours",aquifer:"Aquifer evidence",elderTrees:"Elder trees",exclusions:"No-build exclusions"};
-let map,marker,lookupBusy=false,selectionSequence=0,activeTerrain=null,activeElders=null,elderMarkers=[];
+let map,marker,lookupBusy=false,selectionSequence=0,activeTerrain=null,activeElders=null,elderMarkers=[],sharedElderWorker=null;
+function reuseElderWorker(url){
+  if(!sharedElderWorker){
+    const worker=new Worker(url,{type:"module"});
+    worker.addEventListener("error",()=>{if(sharedElderWorker===worker)sharedElderWorker=null;},{once:true});
+    sharedElderWorker=worker;
+  }
+  return sharedElderWorker;
+}
 const runOwner=createRunCoordinator();
 const viewTopic={terrain:"terrain",flow:"flowDirection",contours:"contours",aquifer:"aquifer",elderTrees:"elderTrees",exclusions:"exclusions"};
 function renderEvidence(snapshot){
@@ -24,7 +33,7 @@ function renderEvidence(snapshot){
     item.textContent=names[name]+": "+(terrainPreview
       ? "preliminary DEM point "+Number(topic.value.elevationM).toFixed(1)+" m (not site verified)"
       : name==="elderTrees"&&topic?.status==="preliminary"
-      ? "pilot display "+topic.value.displayCount+" points (partial evidence)"
+      ? "structural evidence "+topic.value.displayCount+" display points (partial coverage)"
       : topic?.status==="verified"?"verified":"unverified");
     list.append(item);
   }
@@ -49,7 +58,15 @@ function clearElders(){
   elderMarkers=[];
 }
 async function readElders(token,lat,lon,kind,controller){
-  const context=await readElderContext({lat,lon,kind,signal:controller.signal});
+  // Property selection invokes the bounded on-demand CHMv2 detector globally.
+  // Never treat failed CHMv2 transport as absence of trees.
+  const context=kind==="property"
+    ?mergeElderEvidence(...await Promise.all([
+      detectElderPotentials({lat,lon,signal:controller.signal,
+        workerFactory:reuseElderWorker,requestId:token.runId,reuseWorker:true}),
+      readElderContext({lat,lon,kind,signal:controller.signal})
+     ]))
+    :await readElderContext({lat,lon,kind,signal:controller.signal});
   if(!runOwner.isCurrent(token)||controller.signal.aborted)return;
   if(context.status!=="preliminary"){
     el("elder-status").textContent="Elder Trees: "+context.reason;
@@ -57,21 +74,26 @@ async function readElders(token,lat,lon,kind,controller){
   }
   const rows=context.trees;
   for(const tree of rows){
-    const verified=tree.classification==="verified";
+    const verified=tree.classification==="verified",lidar=tree.classification==="lidar-candidate";
     const m=L.circleMarker([tree.lat,tree.lon],{
-      radius:verified?7:5,color:verified?"#7f5f30":"#567b4d",
-      weight:2,fillColor:verified?"#28713e":"#83b475",fillOpacity:.9
+      radius:verified?7:lidar?6:5,color:verified?"#7f5f30":lidar?"#478c63":"#567b4d",
+      weight:2,fillColor:verified?"#28713e":lidar?"#408d64":"#83b475",fillOpacity:.9
     }).addTo(map);
     const div=document.createElement("div");
     const label=document.createElement("strong");label.textContent=tree.evidenceLabel;
-    const src=document.createElement("p");src.textContent="Pilot dataset: "+tree.source+
-      ". Coverage incomplete; tree age cannot be inferred.";
+    const src=document.createElement("p");
+    src.textContent="Source: "+tree.source+". Structural candidates do not verify age."+
+      (tree.heightM!=null?" Height "+tree.heightM.toFixed(1)+" m.":"")+
+      (tree.crownDiameterProxyM!=null?" Crown proxy "+tree.crownDiameterProxyM.toFixed(1)+" m.":"")+
+      (tree.nearestDisplayedSpacingM!=null?" Nearest displayed spacing "+tree.nearestDisplayedSpacingM.toFixed(1)+" m.":"");
     div.append(label,src);
     m.bindPopup(div,{autoPan:false});
     elderMarkers.push(m);
   }
   el("elder-status").textContent="Elder Trees: "+rows.length+
-    " pilot display points in this dataset; partial coverage, not a census.";
+    (kind==="property"?(context.modelUsed?" structural candidate display points":" pilot evidence points (on-demand unavailable)"):" pilot display points")+
+    (Number.isFinite(context.candidatePoolCount)?" · screened pool "+context.candidatePoolCount:"")+
+    "; partial coverage, not a census.";
   const current=runOwner.current();
   if(!current||current.runId!==token.runId)return;
   const observations={elderTrees:{
@@ -124,7 +146,7 @@ function showPoint(lat,lon,kind="city"){
   activeElders?.abort();
   clearElders();
   map.closePopup?.();
-  el("elder-status").textContent="Elder Trees: checking pilot evidence coverage…";
+  el("elder-status").textContent="Elder Trees: checking structural evidence and existing records…";
   selectionSequence++;
   const runId="preview-"+selectionSequence, selectionId=lat.toFixed(6)+","+lon.toFixed(6);
   const token=runOwner.begin({runId,selectionId});
