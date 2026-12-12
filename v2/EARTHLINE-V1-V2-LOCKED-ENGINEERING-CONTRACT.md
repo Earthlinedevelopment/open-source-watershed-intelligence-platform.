@@ -32,6 +32,13 @@ V1 has accumulated overlapping patches, repeated or conflicting code ownership a
 9. **No silent regression or unilateral replacement.** Record the accepted baseline, changed files, checksums, known failures, test evidence and rollback artifact. No production promotion until accepted functional parity and scientific correctness are demonstrated. Keep V1 live and immediately restorable until V2 passes.
 10. **Zero-cost constraint.** No new paid service, hosting, API or subscription; the domain is the only accepted paid infrastructure item.
 
+## Mandatory historical review and seven-run self-testing gate (user directive)
+**Before asking the user to test any V2 change, the assistant must first review the relevant historical Earthline requests, accepted engineering, corrections, rejections, known regressions, and this contract, then independently test the changed behavior seven times.** Do not substitute a claim, a single unit test, or a browser startup smoke test for this gate.
+
+For each candidate, preserve evidence of **seven separate, repeatable end-to-end attempts** against the actual changed behavior and relevant accepted scientific/output requirements. Across these attempts cover fresh search, repeat search, Regional → Property → Regional or Property re-entry, camera/perimeter precision, map science/overlay continuity, desktop and mobile layout, and source/error/fail-closed conditions as applicable. Every run must record build/commit fingerprint, environment, exact scenario, output, pass/fail, screenshots or structured logs, and any historical regression checked. A run that did not actually execute is **NOT TESTED**, never counted as a pass.
+
+If any of the seven runs fails, the user is not the tester of first resort: diagnose the root cause, repair the single authoritative implementation, then repeat all seven checks on the corrected candidate. Browser emulation never substitutes for the final physical-device acceptance gate. **Do not ask the user to test until all seven attempts pass, historical concerns are reviewed, and the test evidence is reported.** If tool access prevents real browser execution or scientific validation, state that the gate is blocked and do not claim readiness or request user testing.
+
 ## Release decision
 **GO only if:** (a) all accepted V1 capabilities are demonstrably available in V2; (b) source-backed geography and hydrology are accurate and no-build safety passes; (c) desktop and mobile presentation and user journeys pass; (d) repeated Property → Regional → Property and broad geographic regressions pass; (e) exact deployment bytes, rollback and production configuration are verified.
 
