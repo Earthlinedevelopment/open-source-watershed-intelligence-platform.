@@ -1,0 +1,34 @@
+name: Earthline V2 isolated validation
+on:
+  push:
+    branches:
+      - v2/global-core-2026-12-11
+    paths:
+      - 'v2/**'
+      - '.github/workflows/earthline-v2-check.yml'
+  pull_request:
+    paths:
+      - 'v2/**'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Verify V2 JavaScript syntax
+        run: |
+          node --check v2/global-core.mjs
+          node --check v2/app.mjs
+          node --check v2/global-core.test.mjs
+      - name: Run V2 evidence-gate tests
+        run: node --test v2/global-core.test.mjs
+      - name: Ensure V2 is not production page
+        run: |
+          test -f v2/index.html
+          grep -q 'Engineering preview' v2/index.html
+          grep -q 'No swales published' v2/app.mjs
