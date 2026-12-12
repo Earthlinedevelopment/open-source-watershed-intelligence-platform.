@@ -50,7 +50,7 @@ for(const [engineName,engine] of Object.entries({chromium,firefox,webkit})){
       throw Error("Desktop map uses less than 65% of viewport width");
     await page.locator("#place").fill("34.21403, -111.93889");
     await page.getByRole("button",{name:"Locate"}).click();
-    await page.locator("#coords").getByText("34.21403, -111.93889").waitFor({timeout:10000});
+    await page.waitForFunction(() => document.querySelector("#coords")?.textContent?.includes("34.21403, -111.93889"),{timeout:10000});
     if(errors.length)throw Error("Uncaught browser exception: "+errors.join("; "));
     await page.screenshot({path:"v2/screenshots/"+engineName+"-"+scenario.name+".png",fullPage:true});
     process.stdout.write("PASS "+engineName+" "+scenario.name+"\n");
