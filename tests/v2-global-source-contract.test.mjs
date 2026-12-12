@@ -46,7 +46,7 @@ test('never promote an unverified aquifer or call missing evidence no groundwate
 });
 test('reject alleged coverage without provenance or confirmation',()=>{
  assert.throws(()=>resolveGlobalSources({latitude:0,longitude:0,coverage:coverage({
-  copernicus_glo30:{status:'verified',provenance:'name only'}}}),/SOURCE_PROVENANCE_REQUIRED/);
+  copernicus_glo30:{status:'verified',provenance:'name only'}})}),/SOURCE_PROVENANCE_REQUIRED/);
 });
 test('invalid location cannot silently select source',()=>{
  assert.throws(()=>resolveGlobalSources({latitude:91,longitude:0,coverage:{}}),/INVALID_COORDINATES/);
