@@ -52,6 +52,24 @@ for(const [engineName,engine] of Object.entries({chromium,firefox,webkit})){
     await page.locator("#place").fill("34.21403, -111.93889");
     await page.getByRole("button",{name:"Locate"}).click();
     await page.waitForFunction(() => document.querySelector("#coords")?.textContent?.includes("34.21403, -111.93889"),null,{timeout:10000});
+    // The approved crosshair interaction must actually appear when selecting map land.
+    const bounds=await page.locator("#map").boundingBox();
+    if(!bounds)throw Error("Map has no interactive bounds");
+    await page.mouse.click(bounds.x+bounds.width*.52,bounds.y+bounds.height*.48);
+    await page.getByText("Crosshair · selected location",{exact:true}).waitFor({timeout:10000});
+    // A missing Elder pilot is unknown coverage, not a conclusion of zero trees.
+    if(!await page.locator("#elder-status").isVisible())throw Error("Elder evidence status missing");
+    if(SCOPE==="public"){
+      await page.locator("#place").fill("14.35, 101.43");
+      await page.getByRole("button",{name:"Locate"}).click();
+      await page.waitForFunction(()=>{
+        const s=document.querySelector("#elder-status")?.textContent||"";
+        return s.includes("pilot display points") || s.includes("pilot display point");
+      },null,{timeout:15000});
+      const message=await page.locator("#elder-status").textContent();
+      if(!/partial coverage, not a census/.test(message))
+        throw Error("Elder pilot is not accurately qualified");
+    }
     if(errors.length)throw Error("Uncaught browser exception: "+errors.join("; "));
     await page.screenshot({path:"v2/screenshots/"+SCOPE+"-"+engineName+"-"+scenario.name+".png",fullPage:true});
     process.stdout.write("PASS "+engineName+" "+scenario.name+"\n");
