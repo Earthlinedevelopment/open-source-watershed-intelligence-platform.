@@ -21,5 +21,5 @@ test("warning and scientific uncertainty cannot be hidden from preview",()=>{
 });
 
 test("tablet widths receive the map-first layout rather than a cramped desktop sidebar",()=>{
- assert.match(html,/@media\\(max-width:900px\\)/);
+ assert.ok(html.includes("@media(max-width:900px)"));
 });
