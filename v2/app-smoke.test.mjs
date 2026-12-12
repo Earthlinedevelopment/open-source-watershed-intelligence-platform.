@@ -22,7 +22,7 @@ function boot(){
     createElement(tag){return {tag,textContent:"",children:[],
       append(...items){this.children.push(...items);}};}
   };
-  const mapListeners={},cameraCalls=[];
+  const mapListeners={},cameraCalls=[],elderRuns=[];
   const map={zoom:4,removeLayer(){},closePopup(){},setView(center,zoom){cameraCalls.push({center,zoom});this.zoom=zoom;return this;},getZoom(){return this.zoom;},
     on(event,fn){mapListeners[event]=fn;return this;}};
   const L={
@@ -43,10 +43,10 @@ function boot(){
     createRunCoordinator,cameraInstruction,applyCamera,
     async()=>({status:"unavailable",reason:"Preview network intentionally disabled in test"}),
     async()=>{throw Error("network disabled")},
-    async()=>({status:"unavailable",reason:"No pilot coverage here",trees:[]}),
-    async()=>({status:"unavailable",reason:"Synthetic detector not connected to actual worker",trees:[]}),
+    async()=>{elderRuns.push("pilot");return {status:"unavailable",reason:"No pilot coverage here",trees:[]};},
+    async()=>{elderRuns.push("on-demand");return {status:"unavailable",reason:"Synthetic detector not connected to actual worker",trees:[]};},
     document,{L},L);
-  return {node,mapListeners,listeners,map,cameraCalls};
+  return {node,mapListeners,listeners,map,cameraCalls,elderRuns};
 }
 test("preview starts and renders an honest unverified watershed snapshot",()=>{
   const ui=boot();
@@ -89,4 +89,13 @@ test("crosshair selection produces navigation popup without changing map zoom",(
  ui.mapListeners.click({latlng:{lat:34.21568,lng:-111.93066}});
  assert.equal(ui.map.zoom,16);
  assert.match(ui.node("elder-status").textContent,/checking structural evidence/);
+});
+
+test("Property crosshair invokes global CHMv2 instead of pilot-only evidence",()=>{
+ const ui=boot();
+ ui.mapListeners.click({latlng:{lat:34.21568,lng:-111.93066}});
+ assert.equal(ui.elderRuns.at(-1),"on-demand");
+ ui.node("place").value="34.21568, -111.93066";
+ ui.listeners.get("locator:submit")({preventDefault(){}});
+ assert.equal(ui.elderRuns.at(-1),"pilot");
 });
