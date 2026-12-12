@@ -3,9 +3,10 @@ import {createWatershedSnapshot,viewFromSnapshot,assertSameAnalysis} from "./wat
 import {createRunCoordinator} from "./release-gates.mjs";
 import {sampleTerrainPoint,browserTerrainPixel} from "./terrain-source.mjs";
 import {cameraInstruction,applyCamera} from "./camera-policy.mjs";
+import {readElderContext} from "./elder-source.mjs";
 const el=id=>document.getElementById(id);
 const names={terrain:"Terrain",flow:"Water paths",contours:"Elevation contours",aquifer:"Aquifer evidence",elderTrees:"Elder trees",exclusions:"No-build exclusions"};
-let map,marker,lookupBusy=false,selectionSequence=0,activeTerrain=null;
+let map,marker,lookupBusy=false,selectionSequence=0,activeTerrain=null,activeElders=null,elderMarkers=[];
 const runOwner=createRunCoordinator();
 const viewTopic={terrain:"terrain",flow:"flowDirection",contours:"contours",aquifer:"aquifer",elderTrees:"elderTrees",exclusions:"exclusions"};
 function renderEvidence(snapshot){
@@ -27,6 +28,65 @@ function renderEvidence(snapshot){
   }
   el("layer-status").replaceChildren(list);
   el("prescription").textContent="No swales published: scientific source verification, corridor checks and exclusions are incomplete.";
+}
+function showCrosshairNavigation(lat,lon){
+  // Native Leaflet popup with autoPan disabled: never change user-selected camera.
+  const content=document.createElement("div");
+  const title=document.createElement("strong");
+  title.textContent="Crosshair · selected location";
+  const details=document.createElement("p");
+  details.textContent=lat.toFixed(5)+", "+lon.toFixed(5)+" · Property-scale inspection; scientific analysis not yet verified.";
+  const hint=document.createElement("p");
+  hint.textContent="Drag to move the map, use pinch or wheel to zoom, and search a place to return to Regional view.";
+  content.append(title,details,hint);
+  L.popup({autoPan:false,closeButton:true,maxWidth:270})
+    .setLatLng([lat,lon]).setContent(content).openOn(map);
+}
+function clearElders(){
+  for(const m of elderMarkers)map.removeLayer(m);
+  elderMarkers=[];
+}
+async function readElders(token,lat,lon,kind,controller){
+  const context=await readElderContext({lat,lon,kind,signal:controller.signal});
+  if(!runOwner.isCurrent(token)||controller.signal.aborted)return;
+  if(context.status!=="preliminary"){
+    el("elder-status").textContent="Elder Trees: "+context.reason;
+    return;
+  }
+  const rows=context.trees;
+  for(const tree of rows){
+    const verified=tree.classification==="verified";
+    const m=L.circleMarker([tree.lat,tree.lon],{
+      radius:verified?7:5,color:verified?"#7f5f30":"#567b4d",
+      weight:2,fillColor:verified?"#28713e":"#83b475",fillOpacity:.9
+    }).addTo(map);
+    const div=document.createElement("div");
+    const label=document.createElement("strong");label.textContent=tree.evidenceLabel;
+    const src=document.createElement("p");src.textContent="Pilot dataset: "+tree.source+
+      ". Coverage incomplete; tree age cannot be inferred.";
+    div.append(label,src);
+    m.bindPopup(div,{autoPan:false});
+    elderMarkers.push(m);
+  }
+  el("elder-status").textContent="Elder Trees: "+rows.length+
+    " pilot display points in this dataset; partial coverage, not a census.";
+  const current=runOwner.current();
+  if(!current||current.runId!==token.runId)return;
+  const observations={elderTrees:{
+    status:"preliminary",source:context.source,version:context.version,
+    license:context.license,method:context.method,
+    value:{displayCount:rows.length,coverageComplete:context.coverageComplete},
+    reason:context.reason
+  }};
+  const terrain=current.topics.terrain;
+  if(terrain?.status==="preliminary")observations.terrain={
+    status:"preliminary",source:terrain.source,version:terrain.version,
+    license:terrain.license,method:terrain.method,value:terrain.value,
+    reason:terrain.reason
+  };
+  const snapshot=createWatershedSnapshot({
+    location:{lat,lon},runId:token.runId,selectionId:token.selectionId,observations});
+  if(runOwner.publish(token,snapshot))renderEvidence(snapshot);
 }
 async function readPreliminaryTerrain(token,lat,lon,controller){
   const sampled=await sampleTerrainPoint({
@@ -50,6 +110,10 @@ async function readPreliminaryTerrain(token,lat,lon,controller){
 }
 function showPoint(lat,lon,kind="city"){
   activeTerrain?.abort();
+  activeElders?.abort();
+  clearElders();
+  map.closePopup?.();
+  el("elder-status").textContent="Elder Trees: checking pilot evidence coverage…";
   selectionSequence++;
   const runId="preview-"+selectionSequence, selectionId=lat.toFixed(6)+","+lon.toFixed(6);
   const token=runOwner.begin({runId,selectionId});
@@ -60,6 +124,11 @@ function showPoint(lat,lon,kind="city"){
   applyCamera(map,camera);
   if(marker)marker.setLatLng([lat,lon]);
   else marker=L.circleMarker([lat,lon],{radius:9,color:"#ffffff",weight:2,fillColor:"#19b2e5",fillOpacity:.9}).addTo(map);
+  if(kind==="crosshair")showCrosshairNavigation(lat,lon);
+  activeElders=new AbortController();
+  void readElders(token,lat,lon,kind==="crosshair"?"property":"regional",activeElders).catch(e=>{
+    if(runOwner.isCurrent(token))el("elder-status").textContent="Elder Trees unavailable: "+e.message;
+  });
   activeTerrain=new AbortController();
   void readPreliminaryTerrain(token,lat,lon,activeTerrain).catch(e=>{
     if(runOwner.isCurrent(token))el("map-status").textContent="DEM sampling unavailable: "+e.message;
