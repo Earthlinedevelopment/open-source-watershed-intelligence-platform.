@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import {LAYERS} from "./global-core.mjs";
 import {createWatershedSnapshot,viewFromSnapshot,assertSameAnalysis} from "./watershed-model.mjs";
 import {createRunCoordinator} from "./release-gates.mjs";
+import {cameraInstruction,applyCamera} from "./camera-policy.mjs";
 
 function boot(){
   const nodes=new Map(), listeners=new Map();
@@ -21,8 +22,8 @@ function boot(){
     createElement(tag){return {tag,textContent:"",children:[],
       append(child){this.children.push(child);}};}
   };
-  const mapListeners={};
-  const map={zoom:4,setView(){return this;},getZoom(){return this.zoom;},
+  const mapListeners={},cameraCalls=[];
+  const map={zoom:4,setView(center,zoom){cameraCalls.push({center,zoom});this.zoom=zoom;return this;},getZoom(){return this.zoom;},
     on(event,fn){mapListeners[event]=fn;return this;}};
   const L={
     map(){return map;},
@@ -35,14 +36,14 @@ function boot(){
   // catching startup reference errors and selection lifecycle errors.
   const run=new Function(
     "LAYERS","createWatershedSnapshot","viewFromSnapshot","assertSameAnalysis",
-    "createRunCoordinator","sampleTerrainPoint","browserTerrainPixel",
+    "createRunCoordinator","cameraInstruction","applyCamera","sampleTerrainPoint","browserTerrainPixel",
     "document","window","L",source);
   run(LAYERS,createWatershedSnapshot,viewFromSnapshot,assertSameAnalysis,
-    createRunCoordinator,
+    createRunCoordinator,cameraInstruction,applyCamera,
     async()=>({status:"unavailable",reason:"Preview network intentionally disabled in test"}),
     async()=>{throw Error("network disabled")},
     document,{L},L);
-  return {node,mapListeners,listeners};
+  return {node,mapListeners,listeners,map,cameraCalls};
 }
 test("preview starts and renders an honest unverified watershed snapshot",()=>{
   const ui=boot();
@@ -60,4 +61,21 @@ test("coordinate search selects arbitrary globally valid site",()=>{
   ui.node("place").value="-41.2900, 174.7800";
   ui.listeners.get("locator:submit")({preventDefault(){}});
   assert.match(ui.node("coords").textContent,/-41\.29000, 174\.78000/);
+});
+
+test("camera reverts to regional framing after Property crosshair selection",()=>{
+ const ui=boot();
+ ui.map.zoom=17;
+ ui.mapListeners.click({latlng:{lat:34.21403,lng:-111.93889}});
+ assert.equal(ui.cameraCalls.at(-1).zoom,17);
+ ui.node("place").value="34.21403, -111.93889";
+ ui.listeners.get("locator:submit")({preventDefault(){}});
+ assert.ok(ui.cameraCalls.at(-1).zoom<=10);
+});
+test("one map camera does not move just because evidence updates asynchronously",async()=>{
+ const ui=boot();
+ const initial=ui.cameraCalls.length;
+ await Promise.resolve();
+ await Promise.resolve();
+ assert.equal(ui.cameraCalls.length,initial);
 });
