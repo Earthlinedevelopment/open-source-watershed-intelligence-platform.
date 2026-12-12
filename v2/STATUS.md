@@ -32,3 +32,10 @@ Updated 2026-12-12 UTC. This file is the cross-chat resume point.
 
 ## Safety
 Do not push this V2 branch to production or merge solely because CI is green. Before release, require real-world hydrology and device evidence. No invented results or additional app features.
+
+## Preview deployment check — 2026-12-12
+- Latest independently verified CI success before this check: `c74c950498ab7888adc5604b2f73cda402d84d62`, https://github.com/Earthlinedevelopment/open-source-watershed-intelligence-platform./actions/runs/48921238481. The automated Chromium/Firefox/WebKit matrix passed all 15 desktop/mobile/tablet combinations. This is browser emulation, not physical-device certification.
+- Read-only Vercel project listing for the connected account returned zero projects; branch deployment listing returned none.
+- Attempt to create separate **isolated V2 preview project** `earthline-v2-isolated-preview` with root directory `v2` and `deploy:false` returned HTTP **403 forbidden**. No new Vercel project or preview URL was created.
+- This account does not currently authorize that Vercel project creation. Do not retry unchanged, do not relink a live project, do not modify the production pages-live branch, and do not claim preview readiness.
+- **Release gate** remains blocked pending an explicitly authorized separate zero-cost preview environment and a live desktop/mobile URL check. GitHub source file URLs are not deployed previews.
