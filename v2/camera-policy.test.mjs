@@ -26,7 +26,7 @@ test("boundary only fitted when valid, not invented",()=>{
  assert.equal(cameraInstruction({kind:"watershed",location,bounds:[[40,1],[39,2]]}).action,"hold");
 });
 test("region >100 acres regardless of prior zoom",()=>{
- assert.equal(selectTier({kind:"property",areaAcres:150}),"property"); // explicit parcel identity wins
+ assert.equal(selectTier({kind:"property",areaAcres:150}),"regional");
  assert.equal(selectTier({kind:"unspecified",areaAcres:150}),"regional");
 });
 test("camera moves only on analysis selections, never when panel reflows",()=>{
