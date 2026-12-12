@@ -39,3 +39,14 @@ Do not push this V2 branch to production or merge solely because CI is green. Be
 - Attempt to create separate **isolated V2 preview project** `earthline-v2-isolated-preview` with root directory `v2` and `deploy:false` returned HTTP **403 forbidden**. No new Vercel project or preview URL was created.
 - This account does not currently authorize that Vercel project creation. Do not retry unchanged, do not relink a live project, do not modify the production pages-live branch, and do not claim preview readiness.
 - **Release gate** remains blocked pending an explicitly authorized separate zero-cost preview environment and a live desktop/mobile URL check. GitHub source file URLs are not deployed previews.
+
+## Public engineering preview verified — 2026-12-12 UTC
+- **Preview URL**: https://earthlinedevelopment.org/v2-preview/
+- Published as an isolated `v2-preview/` static path on the existing GitHub Pages `pages-live` branch. New commit `681bed50e496da533d42f75bee88ec76c1b52a81` added only eight new preview files; no original `index.html`, CNAME, logo, orb, CSS or V1 script changes.
+- Root homepage blob SHA before and after deployment was **`e17e39c9274be7ddd8233e8db3ddf15126ca97fd`**, verified.
+- GitHub Pages deployment succeeded: https://github.com/Earthlinedevelopment/open-source-watershed-intelligence-platform./actions/runs/48926595036
+- **Public preview and local browser matrix both passed**: https://github.com/Earthlinedevelopment/open-source-watershed-intelligence-platform./actions/runs/48926644270 ; 30/30 checks total (15 local + 15 public, Chromium/Firefox/WebKit across 1366×768, 1440×900, 390×844, 430×932 and 768×1024).
+- Public preview HTTP content was verified to include the V2 engineering preview marker before remote browser tests.
+- Vercel project/deployment creation returned 403; this GitHub Pages subpath was the verified zero-additional-cost fallback. The preview shares the *domain* with V1 but not V1's page entrypoint or files. Do not call it an entirely separate hosting environment.
+- **Invitation to manual testing**: inspect desktop and phone rendering, city/state → crosshair → city camera cycle, responsive panel, source coverage honesty and map zoom/pan. Report browser/device and concrete failures.
+- **Not final V2**: no validated watershed routes, aquifers, observed Elder Trees, contour-based swale generator, branded final production assets, real-device acceptance or all-country hydrologic science. Do not promote preview to main Earthline homepage without full scientific and device acceptance.
