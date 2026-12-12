@@ -19,3 +19,7 @@ test("warning and scientific uncertainty cannot be hidden from preview",()=>{
  assert.match(html,/scientific coverage is NOT yet certified/);
  assert.match(html,/Swale prescriptions blocked/);
 });
+
+test("tablet widths receive the map-first layout rather than a cramped desktop sidebar",()=>{
+ assert.match(html,/@media\\(max-width:900px\\)/);
+});
