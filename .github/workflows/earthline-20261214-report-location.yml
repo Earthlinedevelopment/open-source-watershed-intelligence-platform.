@@ -1,0 +1,66 @@
+name: Earthline report location repair, validation, guarded publish
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-20261214-report-location.yml']
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Preserve and verify previously working version
+        run: |
+          test "$(git rev-parse HEAD)" = "1aa38c381ff3b1e7d24c8a4ff6c5cea4dc88f614"
+          git fetch origin main
+          git show origin/main:lab/earthline-20261214-report-location.py > /tmp/earthline-report-fix.py
+          cp index.html /tmp/earthline-report-original.html
+      - name: Apply report-only location repair
+        run: |
+          python3 /tmp/earthline-report-fix.py index.html
+          git diff --check
+          git diff --numstat
+      - name: Validate every inline JavaScript script
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import subprocess
+          class Scripts(HTMLParser):
+              def __init__(self): super().__init__();self.inside=False;self.parts=[];self.current=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag=='script':
+                      values=dict(attrs)
+                      self.inside=not values.get('src') and values.get('type','').lower() not in ('application/json','application/ld+json')
+                      self.current=[]
+              def handle_data(self,data):
+                  if self.inside:self.current.append(data)
+              def handle_endtag(self,tag):
+                  if tag=='script' and self.inside:
+                      self.parts.append(''.join(self.current));self.inside=False
+          h=Scripts();h.feed(Path('index.html').read_text())
+          for i,code in enumerate(h.parts):
+              p=Path('/tmp/earthline-inline-'+str(i)+'.js');p.write_text(code)
+              r=subprocess.run(['node','--check',str(p)],capture_output=True,text=True)
+              if r.returncode:raise SystemExit(f'Inline script {i}: '+r.stderr)
+          assert len(h.parts)>45, len(h.parts)
+          print('PASS: ',len(h.parts),' inline scripts syntax-valid')
+          original=Path('/tmp/earthline-report-original.html').read_text()
+          patched=Path('index.html').read_text()
+          assert patched.count('EARTHLINE 20261214')==1
+          assert len(patched)>len(original)
+          assert 'async function openReport()' in patched
+          print('PASS: Report-only source patch anchored to locked parent')
+          PY
+      - name: Publish only after pass
+        run: |
+          git config user.name "Earthline CI"
+          git config user.email "actions@users.noreply.github.com"
+          git add index.html
+          git commit -m "fix: identify report location from published run coordinates"
+          git push origin HEAD:pages-live
