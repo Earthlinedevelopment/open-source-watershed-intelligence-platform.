@@ -1,0 +1,81 @@
+name: Earthline Priority Regression — Known Problem Locations
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-priority-regression-20261213.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regional:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - batch: us-sparse
+            targets: 'Iowa|Arkansas|Nebraska|Oklahoma|Vermont'
+          - batch: us-other
+            targets: 'New York|California|Colorado|Maryland'
+          - batch: us-coastal
+            targets: 'Texas|Florida|Louisiana'
+          - batch: international
+            targets: 'Netherlands|Thailand|Vietnam|Laos|Switzerland|Iceland'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Test live Regional and gauge in previously failing locations
+        env:
+          EARTHLINE_URL: https://earthlinedevelopment.org/
+          TARGETS: ${{ matrix.targets }}
+          BATCH: priority-${{ matrix.batch }}
+          OUTDIR: priority-regional-${{ matrix.batch }}
+        run: node lab/earthline-16844-global-gauge-regional-audit.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: priority-regional-${{ matrix.batch }}
+          path: priority-regional-${{ matrix.batch }}/
+          retention-days: 7
+  property:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - batch: us-sparse
+            targets: 'Iowa|Arkansas|Nebraska|Oklahoma|Vermont'
+          - batch: us-other
+            targets: 'New York|California|Colorado|Maryland'
+          - batch: us-coastal
+            targets: 'Texas|Florida|Louisiana'
+          - batch: international
+            targets: 'Netherlands|Thailand|Vietnam|Laos|Switzerland|Iceland'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Test live Property publication in previously failing locations
+        env:
+          EARTHLINE_URL: https://earthlinedevelopment.org/
+          TARGETS: ${{ matrix.targets }}
+          BATCH: priority-${{ matrix.batch }}
+          OUTDIR: priority-property-${{ matrix.batch }}
+        run: node lab/earthline-16844-global-property-audit.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: priority-property-${{ matrix.batch }}
+          path: priority-property-${{ matrix.batch }}/
+          retention-days: 7
