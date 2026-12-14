@@ -1,0 +1,82 @@
+name: Earthline Saved Locations — Candidate Smoke Test
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-saved-location-smoke-20261214.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/save-location-20261214
+          fetch-depth: 0
+      - name: Add approved candidate loader only
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('index.html')
+          s=p.read_text()
+          needle='<script src="earthline-language-hotfix-16890.js"></script>'
+          tag='<script defer src="earthline-save-location-20261214.js"></script>'
+          assert s.count(needle)==1
+          if tag not in s:s=s.replace(needle,needle+'\n'+tag,1)
+          assert s.count(tag)==1
+          p.write_text(s)
+          PY
+          node --check earthline-save-location-20261214.js
+          git diff --check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Browser test save, reopen and location share
+        run: |
+          python3 -m http.server 8787 >/tmp/save-location-http.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID || true' EXIT
+          cat > /tmp/earthline-saved-location-test.mjs <<'JS'
+          import { chromium } from 'playwright';
+          const browser=await chromium.launch({headless:true});
+          const page=await browser.newPage({viewport:{width:1440,height:900}});
+          await page.goto('http://127.0.0.1:8787/',{waitUntil:'domcontentloaded',timeout:80000});
+          await page.waitForSelector('#earthlineSaveBookmark20261214',{timeout:60000});
+          await page.evaluate(()=>{
+            window.EARTHLINE_DISPLAYED_RUN_16151={tier:'property',center:{lat:16.82743,lng:102.69470},query:'Thailand 20 acres'};
+          });
+          await page.locator('#earthlineSaveBookmark20261214').click({force:true});
+          await page.locator('#earthlineSavedLocations20261214 input').fill('Thailand 20-acre test');
+          await page.locator('#earthlineSavedLocations20261214 button').first().click();
+          const report=await page.evaluate(()=>{
+            const a=window.EARTHLINE_SAVE_LOCATION_20261214.read();
+            if(a.length!==1)throw Error('Saved count '+a.length);
+            if(Math.abs(a[0].lat-16.82743)>0.000001||Math.abs(a[0].lng-102.69470)>0.000001)throw Error('Wrong saved coordinate');
+            const u=new URL(window.EARTHLINE_SAVE_LOCATION_20261214.link(a[0]));
+            if(+u.searchParams.get('el_lat')!==16.82743||+u.searchParams.get('el_lng')!==102.69470)throw Error('Wrong share coordinate');
+            return {saved:a.length,name:a[0].name,lat:a[0].lat,lng:a[0].lng,shareParams:[...u.searchParams.keys()]};
+          });
+          console.log('SAVED_LOCATION_PASS '+JSON.stringify(report));
+          await browser.close();
+          JS
+          cp /tmp/earthline-saved-location-test.mjs ./earthline-saved-location-smoke.mjs
+          node earthline-saved-location-smoke.mjs
+      - name: Publish candidate only after smoke test
+        run: |
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html
+          if ! git diff --cached --quiet; then
+            git commit -m 'feat: load approved saved locations on staging candidate'
+            git push origin HEAD:feature/save-location-20261214
+          fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: saved-location-smoke-failure
+          path: /tmp/save-location-http.log
