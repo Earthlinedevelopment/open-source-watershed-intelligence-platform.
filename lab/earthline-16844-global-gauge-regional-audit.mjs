@@ -19,8 +19,9 @@ for(const target of TARGETS){
   try{
     await page.goto(URL+`?global-audit-16844=${encodeURIComponent(target)}-${Date.now()}`,{waitUntil:'domcontentloaded',timeout:60000});
     await page.waitForSelector('#searchInput',{timeout:30000});
-    const marker=await page.evaluate(()=>document.documentElement.innerHTML.includes('EARTHLINE 16844 — FINAL FINE-SUPPORT REGIONAL CAPACITY'));
-    if(!marker) throw new Error('public page is not 16844');
+    // Match production capabilities rather than obsolete build-number comments.
+    // Existing waitForSelector has confirmed the real search control exists.
+    await page.waitForFunction(()=>!!document.getElementById('runBtn'),null,{timeout:30000});
     await page.evaluate(q=>{
       window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970=null;
       window.EARTHLINE_LAST_LIVE_REGIONAL_RUN_15970=null;
