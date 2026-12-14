@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 const browser=await chromium.launch({headless:true});
 const url='https://earthlinedevelopment.org/';
-const targets=['Netherlands','Thailand','Vietnam','Japan','Canada','Laos','United States'];
+const targets=['Netherlands','Japan','United States','Thailand'];
 const results=[];
 for(const query of targets){
   const page=await browser.newPage({viewport:{width:1440,height:900}});
