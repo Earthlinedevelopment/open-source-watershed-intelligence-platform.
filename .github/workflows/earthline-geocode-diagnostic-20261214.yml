@@ -1,0 +1,32 @@
+name: Earthline Global Geocode Root Cause Diagnostic
+on:
+  push:
+    branches:
+      - audit/global-failure-triage-20261214
+    paths:
+      - 'lab/earthline-geocode-network-diagnostic-20261214.mjs'
+      - '.github/workflows/earthline-geocode-diagnostic-20261214.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install isolated browser
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Verify live global search and geocoder network responses
+        run: node lab/earthline-geocode-network-diagnostic-20261214.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: global-geocode-diagnostic
+          path: geocode-diagnostic-results.json
+          retention-days: 7

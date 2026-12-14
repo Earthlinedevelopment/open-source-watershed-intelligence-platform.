@@ -33,16 +33,21 @@ jobs:
           npm install --no-save playwright
           npx playwright install --with-deps chromium
       - name: Repeat live Regional search and analysis twice
-        continue-on-error: true
         env:
           EARTHLINE_URL: https://earthlinedevelopment.org/
           TARGETS: ${{ matrix.targets }}
         shell: bash
         run: |
+          failures=0
           for i in 1 2; do
             echo "===== REPEAT $i ====="
-            BATCH=${{ matrix.group }}-repeat-$i OUTDIR=repeat-${{ matrix.group }}-$i node lab/earthline-16844-global-gauge-regional-audit.mjs || echo "FAIL: repeat $i"
+            if ! BATCH=${{ matrix.group }}-repeat-$i OUTDIR=repeat-${{ matrix.group }}-$i node lab/earthline-16844-global-gauge-regional-audit.mjs; then
+              echo "::error::Group ${{ matrix.group }} failed repeat $i"
+              failures=$((failures + 1))
+            fi
           done
+          echo "Failed repeats: $failures"
+          test "$failures" -eq 0
       - name: Publish unmodified diagnostic results
         if: always()
         uses: actions/upload-artifact@v4
