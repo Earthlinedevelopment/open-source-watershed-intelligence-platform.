@@ -1,0 +1,32 @@
+name: Earthline 2026-12-05 verified regional slope patch
+on:
+  push:
+    branches:
+      - fix/20261205-regional-slope-rule-ma-coverage
+    paths:
+      - scripts/repair-regional-slope-20261205.py
+      - .github/workflows/earthline-regional-slope-patch-20261205.yml
+permissions:
+  contents: write
+jobs:
+  stage-verified-patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated candidate
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Apply 7 source-anchored 0–4 percent gates and parse all inline scripts
+        run: python3 scripts/repair-regional-slope-20261205.py
+      - name: Ensure only HTML changed by patch
+        run: |
+          git diff --check
+          git diff --stat -- index.html
+          test "$(git diff --name-only | tr -d '\n')" = "index.html"
+      - name: Commit candidate only, never production
+        run: |
+          git config user.name "Earthline test bot"
+          git config user.email "earthline-test@users.noreply.github.com"
+          git add index.html
+          git commit -m "fix(regional): correct screened opportunity slopes to inclusive 0–4 percent"
+          git push origin HEAD:fix/20261205-regional-slope-rule-ma-coverage
