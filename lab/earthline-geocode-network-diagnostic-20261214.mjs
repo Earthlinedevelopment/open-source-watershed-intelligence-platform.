@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 const browser=await chromium.launch({headless:true});
 const url='https://earthlinedevelopment.org/';
-const targets=['Japan','Netherlands'];
+const targets=['Japan'];
 const results=[];
 for(const query of targets){
   const page=await browser.newPage({viewport:{width:1440,height:900}});
@@ -50,7 +50,12 @@ for(const query of targets){
       publishedQuery:(window.EARTHLINE_DISPLAYED_RUN_16151||window.EARTHLINE_LAST_LIVE_REGIONAL_RUN_15970)?.query||null
     }));
   }catch(e){error=String(e).slice(0,350);}
-  const row={query,network,requestCounts,consoleErrors:consoleErrors.slice(0,10),error,...output};results.push(row);
+  let directProbe=null,timedProbe=null;
+  if(query==='Japan'){
+    directProbe=await page.evaluate(async()=>{try{const loc=await geocodeMapbox('Japan');return {ok:!!loc,name:loc?.name||null};}catch(e){return {error:String(e),stack:String(e?.stack||'').slice(0,450)};}});
+    timedProbe=await page.evaluate(async()=>{try{const loc=await earthlineTimed('geocoding',()=>geocodeMapbox('Japan'));return {ok:!!loc,name:loc?.name||null};}catch(e){return {error:String(e),stack:String(e?.stack||'').slice(0,450)};}});
+  }
+  const row={query,network,requestCounts,consoleErrors:consoleErrors.slice(0,10),error,directProbe,timedProbe,...output};results.push(row);
   console.log('GEOCODE_DIAGNOSTIC '+JSON.stringify(row));
   await page.close();
 }
