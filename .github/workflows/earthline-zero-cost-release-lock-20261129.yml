@@ -1,0 +1,38 @@
+name: Earthline zero-cost and release lockdown
+on:
+  push:
+    branches: [repair/earthline-20261129-lockdown, pages-live]
+    paths:
+      - earthline-launch-16872.js
+      - earthline-cost-control-16872.json
+      - tests/earthline-zero-cost-release-lock-20261129.mjs
+      - .github/workflows/earthline-zero-cost-release-lock-20261129.yml
+      - .github/workflows/earthline-refresh-swale-cache-20261126.yml
+      - .github/workflows/phone-map-first-acceptance-20261128.yml
+      - .github/workflows/map-readiness-before-property-20261128.yml
+      - .github/workflows/frozen-clearance-owner-20261128.yml
+      - .github/workflows/exclusion-index-source-owner-20261128.yml
+  pull_request:
+    branches: [pages-live]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  zero-cost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Parse paid-search owner and lockdown test
+        run: |
+          node --check earthline-launch-16872.js
+          node --check tests/earthline-zero-cost-release-lock-20261129.mjs
+      - name: Test paid-search fail-closed and read-only release workflows
+        run: node tests/earthline-zero-cost-release-lock-20261129.mjs
+      - name: Reject live auto-writers and verify locked public UI owners
+        run: python3 tools/earthline-release-airlock-static.py
