@@ -55,7 +55,19 @@ for(const query of targets){
     directProbe=await page.evaluate(async()=>{try{const loc=await geocodeMapbox('Japan');return {ok:!!loc,name:loc?.name||null};}catch(e){return {error:String(e),stack:String(e?.stack||'').slice(0,450)};}});
     timedProbe=await page.evaluate(async()=>{try{const loc=await earthlineTimed('geocoding',()=>geocodeMapbox('Japan'));return {ok:!!loc,name:loc?.name||null};}catch(e){return {error:String(e),stack:String(e?.stack||'').slice(0,450)};}});
   }
-  const row={query,network,requestCounts,consoleErrors:consoleErrors.slice(0,10),error,directProbe,timedProbe,...output};results.push(row);
+  // Independently capture the browser's direct Mapbox HTTP outcome without exposing the token.
+  const httpProbe=await page.evaluate(async()=>{
+    try{
+      const token=typeof MAPBOX_TOKEN==='string'?MAPBOX_TOKEN:'';
+      if(!token)return {error:'Mapbox token unavailable'};
+      const endpoint='https://api.mapbox.com/geocoding/v5/mapbox.places/Japan.json?limit=1&access_token='+encodeURIComponent(token);
+      const response=await fetch(endpoint);
+      const body=await response.text();
+      let parsed={};try{parsed=JSON.parse(body)}catch{}
+      return {status:response.status,ok:response.ok,message:String(parsed.message||parsed.error||'').slice(0,180),features:Array.isArray(parsed.features)?parsed.features.length:null};
+    }catch(e){return {error:String(e).slice(0,220)}}
+  });
+  const row={query,network,requestCounts,consoleErrors:consoleErrors.slice(0,10),error,directProbe,timedProbe,httpProbe,...output};results.push(row);
   console.log('GEOCODE_DIAGNOSTIC '+JSON.stringify(row));
   await page.close();
 }
