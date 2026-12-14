@@ -77,6 +77,20 @@ async function runTarget(target,index){
   if(!prep.ok)throw new Error(target.name+' prep failed: '+prep.reason);
   const started=Date.now();
   let out=null,runError=null;try{out=await page.evaluate(async()=>await window.earthlineDeclarePropertyAtCrosshair16169?.());}catch(e){runError=String(e);}
+  const launchDiagnostic=await page.evaluate(()=>({
+    property16169Type:typeof window.earthlineDeclarePropertyAtCrosshair16169,
+    governed16173Type:typeof window.earthlineDeclarePropertyAtCrosshair16173,
+    runner16202Type:typeof window.earthlineGovernedPropertyRun16202,
+    launch:window.EARTHLINE_PROPERTY_LAUNCH_AUDIT_16322||null,
+    waterGate:window.EARTHLINE_PROPERTY_WATER_BODY_GATE_16529||null,
+    routing:window.EARTHLINE_PROPERTY_BOUNDARY_ROUTING_20261205||null,
+    boundaryAudit:window.EARTHLINE_PROPERTY_BOUNDARY_AUDIT_16178||null,
+    target:window.EARTHLINE_PROPERTY_TARGET_16201||null,
+    state:document.documentElement.dataset.earthlinePropertyRunState||null,
+    status:document.getElementById('earthlineVermontStatus16147')?.textContent||null,
+    uiStatus:document.querySelector('[data-earthline-property-status]')?.textContent||null
+  }));
+  console.log('NY_PROPERTY_LAUNCH '+JSON.stringify({target:target.name,prep,out,runError,launchDiagnostic}));
   let settleError=null;try{await page.waitForFunction(()=>{const a=window.EARTHLINE_PROPERTY_RUN_AUDIT_16173||{};return a.settled===true&&String(document.documentElement.dataset.earthlinePropertyRunState||'')!=='running';},null,{timeout:35000,polling:120});}catch(e){settleError=String(e)}
   // The separately scheduled CHMv2 worker can finish after Property publication.
   // Wait for a terminal result belonging to this exact target, not a previous Property.
@@ -135,7 +149,7 @@ async function runTarget(target,index){
   return {name:target.name,elapsedMs:Date.now()-started,out,runError,settleError,centerPass,safePass,elderPass,elderWaitError,tierPass,newErrors,snap,pass:!elderWaitError&&centerPass&&safePass&&elderPass&&tierPass&&newErrors.length===0};
 }
 const rows=[];
-for(let i=0;i<TARGETS.length;i++) rows.push(await runTarget(TARGETS[i],i));
+for(let i=0;i<TARGETS.length;i++){const result=await runTarget(TARGETS[i],i);rows.push(result);if(!result.pass){console.error('NY_FAST_FAIL '+JSON.stringify({target:result.name,output:result.out,reason:result.snap.status}));break;}}
 const replacementPass=rows.length>=2&&rows[0].snap.publication?.runToken!==rows[1].snap.publication?.runToken&&Math.abs(Number(rows[1].snap.audit?.center?.lng)-TARGETS[1].lng)<1e-5;
 const repeatPairs=[[0,1],[2,3]];
 const repeatConsistency=repeatPairs.map(([a,b])=>{
