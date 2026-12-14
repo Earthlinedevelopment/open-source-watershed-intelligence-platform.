@@ -2,11 +2,14 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 const browser=await chromium.launch({headless:true});
 const url='https://earthlinedevelopment.org/';
-const targets=['Netherlands','Japan','United States','Thailand'];
+const targets=['Japan','Netherlands'];
 const results=[];
 for(const query of targets){
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   const network=[];
+  const consoleErrors=[];
+  page.on('console',message=>{if(message.type()==='error')consoleErrors.push(message.text().slice(0,300).replace(/pk\\.[A-Za-z0-9._-]+/g,'[token redacted]'));});
+  page.on('pageerror',e=>consoleErrors.push(String(e).slice(0,300)));
   const requestCounts={};
   page.on('request',req=>{try{const u=new URL(req.url());const k=u.hostname;requestCounts[k]=(requestCounts[k]||0)+1;}catch{}});
   page.on('response',async response=>{
@@ -37,11 +40,17 @@ for(const query of targets){
       return !!e||String(d?.query||'').toLowerCase()===q.toLowerCase();
     },query,{timeout:55000});
     output=await page.evaluate(()=>({
+      controller:String(window.runSearch||'none').slice(0,280),
+      mapboxEnabled:typeof MB_ON==='function'?MB_ON():null,
+      geocodeFunction:typeof geocodeMapbox,
+      regionOverride:typeof earthlineRegionOverride==='function'?!!earthlineRegionOverride(document.getElementById('searchInput').value):null,
+      locationNow:(typeof M==='object'&&M.loc)?M.loc.name:null,
+      statusText:document.getElementById('toast')?.textContent?.slice(0,250)||'',
       error:window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970?.error||null,
       publishedQuery:(window.EARTHLINE_DISPLAYED_RUN_16151||window.EARTHLINE_LAST_LIVE_REGIONAL_RUN_15970)?.query||null
     }));
   }catch(e){error=String(e).slice(0,350);}
-  const row={query,network,requestCounts,error,...output};results.push(row);
+  const row={query,network,requestCounts,consoleErrors:consoleErrors.slice(0,10),error,...output};results.push(row);
   console.log('GEOCODE_DIAGNOSTIC '+JSON.stringify(row));
   await page.close();
 }
