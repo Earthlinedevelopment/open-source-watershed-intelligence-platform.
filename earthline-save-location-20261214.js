@@ -72,7 +72,7 @@
     const section=document.getElementById('earthlinePropertySection16188');
     const title=section?.querySelector('.el-panel-label-16188');
     if(!title)return false;
-    const button=document.createElement('button');button.id='earthlineSaveBookmark20261214';button.type='button';button.setAttribute('aria-label','Save or reopen an Earthline location');button.title='Save Location';button.textContent='♧';
+    const button=document.createElement('button');button.id='earthlineSaveBookmark20261214';button.type='button';button.setAttribute('aria-label','Save or reopen an Earthline location');button.title='Save Location';button.innerHTML='<svg width="17" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
     title.appendChild(button);
     panel=document.createElement('div');panel.id='earthlineSavedLocations20261214';panel.hidden=true;
     const heading=document.createElement('strong');heading.textContent='MY LOCATIONS';
