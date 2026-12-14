@@ -1,5 +1,16 @@
 (function(){
 'use strict';
+/* EARTHLINE 20261205: protect RUN ANALYSIS hit target from open search suggestions.
+   Keep suggestion choices interactive; raise only the existing run button.
+   One CSS rule, no hydrology, search routing, logo or Orb change. */
+(function protectRunAnalysisHitTarget20261205(){
+  if(document.getElementById('earthline-run-hit-target-20261205'))return;
+  const style=document.createElement('style');
+  style.id='earthline-run-hit-target-20261205';
+  style.textContent='#runBtn{position:relative!important;z-index:3001!important;}';
+  (document.head||document.documentElement).appendChild(style);
+})();
+
 /* EARTHLINE 16913 — NZ real-canvas crosshair release only.
    The authoritative country-center lock is released on actual Mapbox pointer input;
    existing crosshair/Property target owners remain unchanged. */
@@ -380,7 +391,13 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
     if(e.target?.closest?.('#earthlinePanelClose16188'))manuallyOpened=false;
   },true);
   document.addEventListener('earthline:analysis-complete',e=>{
-    const tier=String(e?.detail?.tier||e?.detail?.mode||'').toLowerCase();
+    // The Regional publisher puts extentClass (a descriptive label) in event.detail.tier.
+    // Read the canonical tier from its same-run published snapshot instead.
+    const detail=e?.detail||{};
+    const published=window.EARTHLINE_DISPLAYED_RUN_16151;
+    const tier=String(detail.runToken&&published?.runToken===detail.runToken
+      ? (published.tier||published.mode||detail.tier||detail.mode||'')
+      : (detail.tier||detail.mode||'')).toLowerCase();
     if(phone()&&(tier==='property'||tier==='regional')){
       manuallyOpened=false;
       setTimeout(collapse,0);

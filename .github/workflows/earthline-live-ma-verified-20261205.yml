@@ -1,0 +1,82 @@
+name: Earthline LIVE — Verified Massachusetts Location Repair
+on:
+  push:
+    branches: [pages-live]
+    paths:
+      - .github/workflows/earthline-live-ma-verified-20261205.yml
+permissions:
+  contents: write
+concurrency:
+  group: earthline-live-ma-verified-20261205
+  cancel-in-progress: false
+jobs:
+  verify-then-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Assert exact unchanged production parent
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = "pages-live"
+          test "$(git rev-parse HEAD:index.html)" = "d3c70ea9d7d5236131378a5dfec79703a0e97c9d"
+          test ! -e earthline-ma-search-20261205.js
+          test ! -e data/jurisdiction/massachusetts-places-2025.json
+      - name: Copy only fixed and pretested MA files, no branch merge
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin repair/massachusetts-search-20261205
+          test "$(git rev-parse FETCH_HEAD:index.html)" = "9f06785bb47eab84cf31746192704463f4379883"
+          test "$(git rev-parse FETCH_HEAD:earthline-ma-search-20261205.js)" = "00a1aa90ecdf0ca160d7d3f181f2a83cc47adf76"
+          test "$(git rev-parse FETCH_HEAD:data/jurisdiction/massachusetts-places-2025.json)" = "026a0d6c43a42ee121be4d3cde97c4b53ae31b1d"
+          git show FETCH_HEAD:index.html > index.html
+          git show FETCH_HEAD:earthline-ma-search-20261205.js > earthline-ma-search-20261205.js
+          mkdir -p data/jurisdiction
+          git show FETCH_HEAD:data/jurisdiction/massachusetts-places-2025.json > data/jurisdiction/massachusetts-places-2025.json
+          git show FETCH_HEAD:tests/massachusetts-free-search-20261205.mjs > tests/massachusetts-free-search-20261205.mjs
+          git show FETCH_HEAD:tests/massachusetts-real-browser-preview-20261205.mjs > tests/massachusetts-real-browser-preview-20261205.mjs
+          git diff --check
+      - name: Scientific-search safety and official source unit test
+        run: |
+          node --check earthline-ma-search-20261205.js
+          node tests/massachusetts-free-search-20261205.mjs
+      - name: Install real Chromium acceptance runner
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Test exact Haverhill city and City Hall with live-origin code, no geocoder mocks
+        run: node tests/massachusetts-real-browser-preview-20261205.mjs
+      - name: Publish exactly three verified Massachusetts files
+        run: |
+          set -euo pipefail
+          git config user.name "earthline-ma-production-bot"
+          git config user.email "earthline-ma-production-bot@users.noreply.github.com"
+          git add -- index.html earthline-ma-search-20261205.js data/jurisdiction/massachusetts-places-2025.json
+          git diff --cached --check
+          expected="$(printf 'data/jurisdiction/massachusetts-places-2025.json\nearthline-ma-search-20261205.js\nindex.html')"
+          test "$(git diff --cached --name-only)" = "$expected"
+          test "$(git hash-object index.html)" = "9f06785bb47eab84cf31746192704463f4379883"
+          git commit -m "fix(live-ma): resolve cities and exact property addresses with free verified Massachusetts sources"
+          git push origin HEAD:refs/heads/pages-live
+      - name: Verify primary public domain serves MA repair
+        run: |
+          set -euo pipefail
+          found=0
+          for i in $(seq 1 30); do
+            if curl -LfsS --max-time 20 "https://earthlinedevelopment.org/?ma_repair=$(date +%s)" -o /tmp/earthline-ma-public.html; then
+              if grep -q 'maRequest20261205' /tmp/earthline-ma-public.html &&
+                 grep -q 'earthline-ma-search-20261205.js?v=20261205' /tmp/earthline-ma-public.html; then
+                found=1
+                break
+              fi
+            fi
+            sleep 6
+          done
+          test "$found" = 1
+          curl -LfsS --max-time 25 'https://earthlinedevelopment.org/earthline-ma-search-20261205.js?v=20261205' | grep -q 'MASSGIS_POINTS_PRO'
+          echo 'LIVE MASSACHUSETTS ASSETS SERVED'
+      - name: Verify public website city and address with real services
+        run: node tests/earthline-real-public-ma-browser-20261204.mjs
