@@ -1,0 +1,52 @@
+name: Earthline Netherlands Search Repair
+on:
+  push:
+    branches: [main]
+    paths: ['lab/TRIGGER-NL-SEARCH-20261213.txt']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Patch only the country-search resolver
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("index.html")
+          s=p.read_text()
+          needle='function earthlineRegionOverride(q){\n  const key=(q||"").toLowerCase().trim().replace(/,+/g," ").replace(/\\s+/g," ");'
+          assert s.count(needle)==1,"Cannot safely locate resolver"
+          assert 'EARTHLINE NETHERLANDS SEARCH 20261213' not in s,"Repair already present"
+          patch=r'''
+            // EARTHLINE NETHERLANDS SEARCH 20261213: location-only fallback.
+            // Do not interpret this search resolution as groundwater or swale suitability.
+            if(/^(?:(?:country|nation) of )?(?:the )?netherlands(?: (?:country|nation|europe))?$|^nederland$|^nederlanden$|^holland$/.test(key)){
+              return {q:key,name:"Netherlands",sub:"Country / regional screening",
+                fullName:"Netherlands",countryCode:"nl",placeType:"country",
+                lat:52.1326,lng:5.2913,bbox:[3.35,50.75,7.23,53.56],
+                zoomHint:6.35,planning:true,acres:0,elevM:0,precipIn:0,
+                trendDeg:0,trendSlope:0,relief:0,rough:1,runC:0,
+                zones:["Regional view"]};
+            }
+          '''
+          t=s.replace(needle,needle+"\n"+patch,1)
+          assert t.count('EARTHLINE NETHERLANDS SEARCH 20261213')==1
+          p.write_text(t)
+          PY
+      - name: Verify patch and publish
+        run: |
+          git diff --check
+          grep -q 'EARTHLINE NETHERLANDS SEARCH 20261213' index.html
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html
+          git commit -m 'repair: Netherlands country search fallback; no UI or science changes'
+          git pull --rebase origin pages-live
+          git push origin HEAD:pages-live
