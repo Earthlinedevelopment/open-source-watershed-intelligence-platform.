@@ -7,15 +7,18 @@ const results=[];
 for(const query of targets){
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   const network=[];
+  const requestCounts={};
+  page.on('request',req=>{try{const u=new URL(req.url());const k=u.hostname;requestCounts[k]=(requestCounts[k]||0)+1;}catch{}});
   page.on('response',async response=>{
-    if(!response.url().includes('api.mapbox.com/geocoding/'))return;
+    if(!response.url().includes('api.mapbox.com/'))return;
     const status=response.status();
     let detail='';
     if(status!==200)try{detail=(await response.text()).slice(0,350).replace(/pk\\.[A-Za-z0-9._-]+/g,'[token redacted]');}catch{}
-    network.push({status,detail});
+    const pathname=new URL(response.url()).pathname;
+    if(/geocod|search|places/i.test(pathname)||status>=400)network.push({path:pathname,status,detail});
   });
   page.on('requestfailed',req=>{
-    if(req.url().includes('api.mapbox.com/geocoding/'))network.push({failed:req.failure()?.errorText||'request failure'});
+    if(req.url().includes('api.mapbox.com/'))network.push({path:new URL(req.url()).pathname,failed:req.failure()?.errorText||'request failure'});
   });
   let error=null,output={};
   try{
@@ -38,7 +41,7 @@ for(const query of targets){
       publishedQuery:(window.EARTHLINE_DISPLAYED_RUN_16151||window.EARTHLINE_LAST_LIVE_REGIONAL_RUN_15970)?.query||null
     }));
   }catch(e){error=String(e).slice(0,350);}
-  const row={query,network,error,...output};results.push(row);
+  const row={query,network,requestCounts,error,...output};results.push(row);
   console.log('GEOCODE_DIAGNOSTIC '+JSON.stringify(row));
   await page.close();
 }
