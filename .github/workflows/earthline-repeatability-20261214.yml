@@ -1,0 +1,50 @@
+name: Earthline Repeatability — Known Problem Locations
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-repeatability-20261214.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 38
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: nl-th-vn
+            targets: 'Netherlands|Thailand|Vietnam'
+          - group: us-sparse
+            targets: 'Iowa|Arkansas|Nebraska|Oklahoma|Vermont'
+          - group: us-coastal
+            targets: 'Texas|Florida|Louisiana'
+          - group: globe-search
+            targets: 'Switzerland|Iceland|Japan|Brazil|Colombia|Egypt|Philippines'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Repeat live Regional search and analysis twice
+        continue-on-error: true
+        env:
+          EARTHLINE_URL: https://earthlinedevelopment.org/
+          TARGETS: ${{ matrix.targets }}
+        shell: bash
+        run: |
+          for i in 1 2; do
+            echo "===== REPEAT $i ====="
+            BATCH=${{ matrix.group }}-repeat-$i OUTDIR=repeat-${{ matrix.group }}-$i node lab/earthline-16844-global-gauge-regional-audit.mjs || echo "FAIL: repeat $i"
+          done
+      - name: Publish unmodified diagnostic results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repeatability-${{ matrix.group }}
+          path: repeat-${{ matrix.group }}-*/
+          retention-days: 7
