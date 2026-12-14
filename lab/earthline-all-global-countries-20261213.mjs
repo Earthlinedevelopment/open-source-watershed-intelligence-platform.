@@ -59,20 +59,28 @@ for(const c of chosen){
     };
   }).catch(e=>({probeError:String(e)}));
   const failures=[];
-  if(error||data.error||data.probeError)failures.push('search-or-runtime');
-  if(data.displayedQuery.toLowerCase().trim()!==country.toLowerCase().trim())failures.push('wrong-result-query');
-  if(data.tier!=='regional')failures.push('regional-not-published');
-  if(data.generated!==data.visible)failures.push('generated-visible-mismatch');
-  if(data.unsafe>0||data.outside>0)failures.push('safety-or-jurisdiction');
-  if(data.generated>0&&data.waterPaths===0)failures.push('water-paths-missing');
-  if(!Number.isFinite(data.engineMs))failures.push('engine-timing-missing');
+  const locationError=String(data.error?.error||'');
+  const unresolvedLocation=locationError.includes('location search did not resolve');
+  if(unresolvedLocation)failures.push('geocoding-unresolved');
+  else if(error||data.error||data.probeError)failures.push('search-or-runtime');
+  // A geocoder failure means no engine run occurred; do not mislabel its
+  // downstream empty fields as independent hydrology or publication failures.
+  if(!unresolvedLocation){
+    if(data.displayedQuery.toLowerCase().trim()!==country.toLowerCase().trim())failures.push('wrong-result-query');
+    if(data.tier!=='regional')failures.push('regional-not-published');
+    if(data.generated!==data.visible)failures.push('generated-visible-mismatch');
+    if(data.unsafe>0||data.outside>0)failures.push('safety-or-jurisdiction');
+    if(data.generated>0&&data.waterPaths===0)failures.push('water-paths-missing');
+    if(!Number.isFinite(data.engineMs))failures.push('engine-timing-missing');
+  }
   const row={country,code:c.cca2,region:c.region,subregion:c.subregion,elapsedMs:Date.now()-started,error,pageErrors:pageErrors.slice(0,5),data,failures,pass:failures.length===0};
   rows.push(row);console.log('COUNTRY_RESULT '+JSON.stringify(row));
   await page.close();
 }
 await browser.close();
-const summary={at:new Date().toISOString(),url:URL,batch:BATCH,shards:SHARDS,totalListed:ordered.length,tested:rows.length,passed:rows.filter(x=>x.pass).length,failed:rows.filter(x=>!x.pass).length,rows};
+const failureCounts=Object.fromEntries([...new Set(rows.flatMap(r=>r.failures))].sort().map(k=>[k,rows.filter(r=>r.failures.includes(k)).length]));
+const summary={at:new Date().toISOString(),url:URL,batch:BATCH,shards:SHARDS,totalListed:ordered.length,tested:rows.length,passed:rows.filter(x=>x.pass).length,failed:rows.filter(x=>!x.pass).length,failureCounts,rows};
 fs.writeFileSync(path.join(OUTDIR,'results.json'),JSON.stringify(summary,null,2));
 fs.writeFileSync(path.join(OUTDIR,'summary.csv'),['country,code,region,pass,failures,generated,visible,waterPaths,engineMs',...rows.map(r=>[JSON.stringify(r.country),r.code,r.region,r.pass,JSON.stringify(r.failures.join(';')),r.data.generated,r.data.visible,r.data.waterPaths,r.data.engineMs].join(','))].join('\n')+'\n');
-console.log('COUNTRY_SUMMARY '+JSON.stringify({batch:BATCH,totalListed:ordered.length,tested:rows.length,passed:summary.passed,failed:summary.failed,failedCountries:rows.filter(x=>!x.pass).map(x=>x.country)}));
+console.log('COUNTRY_SUMMARY '+JSON.stringify({batch:BATCH,totalListed:ordered.length,tested:rows.length,passed:summary.passed,failed:summary.failed,failureCounts,failedCountries:rows.filter(x=>!x.pass).map(x=>x.country)}));
 if(summary.failed)process.exitCode=1;
