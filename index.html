@@ -10073,6 +10073,18 @@ window.earthlineSelectPlaceCandidate16537=earthlineSelectPlaceCandidate16537;
 
 function earthlineRegionOverride(q){
   const key=(q||"").toLowerCase().trim().replace(/,+/g," ").replace(/\s+/g," ");
+
+  // EARTHLINE NETHERLANDS SEARCH 20261213: location-only fallback.
+  // Do not interpret this search resolution as groundwater or swale suitability.
+  if(/^(?:(?:country|nation) of )?(?:the )?netherlands(?: (?:country|nation|europe))?$|^nederland$|^nederlanden$|^holland$/.test(key)){
+    return {q:key,name:"Netherlands",sub:"Country / regional screening",
+      fullName:"Netherlands",countryCode:"nl",placeType:"country",
+      lat:52.1326,lng:5.2913,bbox:[3.35,50.75,7.23,53.56],
+      zoomHint:6.35,planning:true,acres:0,elevM:0,precipIn:0,
+      trendDeg:0,trendSlope:0,relief:0,rough:1,runC:0,
+      zones:["Regional view"]};
+  }
+
   // Stable city/valley planning preset: avoids an inconsistent mountain/POI geocoder hit
   // and opens at a navigable 2D valley scale so the user can pan to rural land.
   if(/^glenwood springs( co| colorado| colorado usa| colorado united states)?$/.test(key)){
