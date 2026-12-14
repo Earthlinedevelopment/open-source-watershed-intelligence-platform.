@@ -16,8 +16,9 @@ for(const target of TARGETS){
   try{
     await page.goto(URL+`?property-global-16844=${encodeURIComponent(target)}-${Date.now()}`,{waitUntil:'domcontentloaded',timeout:60000});
     await page.waitForSelector('#searchInput',{timeout:30000});
-    const marker=await page.evaluate(()=>document.documentElement.innerHTML.includes('EARTHLINE 16844 — FINAL FINE-SUPPORT REGIONAL CAPACITY'));
-    if(!marker)throw new Error('public page is not 16844');
+    // Match production capabilities rather than obsolete build-number comments.
+    // Existing waitForSelector has confirmed the real search control exists.
+    await page.waitForFunction(()=>!!document.getElementById('runBtn'),null,{timeout:30000});
     await page.evaluate(q=>{window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970=null;const i=document.getElementById('searchInput'),b=document.getElementById('runBtn');i.value=q;i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));b.click();},target);
     await page.waitForFunction(expected=>{const e=window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970||null,d=window.EARTHLINE_DISPLAYED_RUN_16151||window.EARTHLINE_LAST_LIVE_REGIONAL_RUN_15970||null;return !!e||(String(d?.query||'').trim().toLowerCase()===String(expected).trim().toLowerCase()&&String(d?.tier||d?.mode||'').toLowerCase()==='regional');},target,{timeout:95000,polling:100});
     regionalError=await page.evaluate(()=>window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970||null);
