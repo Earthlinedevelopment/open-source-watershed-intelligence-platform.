@@ -1,0 +1,96 @@
+name: Earthline Netherlands verified land gate
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-nl-verified-land-gate-20261215.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Apply Netherlands fail-closed land validation without changing design
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          old='''          hy=await hydrology(dem,null);
+        }
+      }else{
+        hy=await hydrology(dem,null);
+      }
+    }
+    phaseMark16198('terrainMs',terrainStarted16198);'''
+          new='''          if(String(loc&&loc.countryCode||'').toLowerCase()==='nl')throw new Error('Netherlands bioswale screening withheld: verified land-validity mask unavailable (zero verified land cells). No unmasked placement permitted.');
+          hy=await hydrology(dem,null);
+        }
+      }else{
+        if(String(loc&&loc.countryCode||'').toLowerCase()==='nl')throw new Error('Netherlands bioswale screening withheld: land/water exclusion data unavailable. No unmasked placement permitted.');
+        hy=await hydrology(dem,null);
+      }
+    }
+    phaseMark16198('terrainMs',terrainStarted16198);'''
+          for filename in ('index.html','v2/index.html'):
+              p=Path(filename);s=p.read_text(encoding='utf-8')
+              assert s.count(old)==1,(filename,'land-validity fallback changed, refusing write')
+              assert s.count("if(!focusMode){\n      landValidity16584=await landValidityPromise16584;")==1
+              assert "function earthlineRegionOverride(q)" in s
+              assert "id=\"searchOrb\"" in s
+              p.write_text(s.replace(old,new,1),encoding='utf-8')
+              print(filename,'Netherlands unmasked land fallback blocked')
+          PY
+      - name: Verify surgical change and all inline scripts
+        run: |
+          set -euo pipefail
+          git diff --check
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          old='''          hy=await hydrology(dem,null);
+        }
+      }else{
+        hy=await hydrology(dem,null);
+      }
+    }
+    phaseMark16198('terrainMs',terrainStarted16198);'''
+          new='''          if(String(loc&&loc.countryCode||'').toLowerCase()==='nl')throw new Error('Netherlands bioswale screening withheld: verified land-validity mask unavailable (zero verified land cells). No unmasked placement permitted.');
+          hy=await hydrology(dem,null);
+        }
+      }else{
+        if(String(loc&&loc.countryCode||'').toLowerCase()==='nl')throw new Error('Netherlands bioswale screening withheld: land/water exclusion data unavailable. No unmasked placement permitted.');
+        hy=await hydrology(dem,null);
+      }
+    }
+    phaseMark16198('terrainMs',terrainStarted16198);'''
+          paths=['index.html','v2/index.html']
+          assert sorted(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines())==paths
+          for p in paths:
+              before=subprocess.check_output(['git','show','HEAD:'+p],text=True)
+              after=Path(p).read_text()
+              assert before.replace(old,new,1)==after,(p,'unexpected change')
+              assert after.count('Netherlands bioswale screening withheld:')==2
+          print('PASS: two-entrypoint Netherlands-only safety gate; all other countries unchanged')
+          PY
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const f of ['index.html','v2/index.html']){
+            const s=fs.readFileSync(f,'utf8');let n=0;
+            for(const m of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){
+              if(m[1].trim()){new vm.Script(m[1]);n++;}
+            }
+            if(n<30)throw Error('Unexpected script count '+f+': '+n);
+            console.log('PASS',f,n,'inline scripts');
+          }
+          JS
+      - name: Publish guarded repair
+        run: |
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html v2/index.html
+          git commit -m 'fix: fail closed Netherlands swale screening without verified land exclusion'
+          git push origin HEAD:pages-live
