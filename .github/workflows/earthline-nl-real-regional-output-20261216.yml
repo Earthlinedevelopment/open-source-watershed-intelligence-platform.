@@ -30,7 +30,7 @@ jobs:
               for old,new in edits:
                   assert s.count(old)==1,(path,old[:80],s.count(old))
                   s=s.replace(old,new,1)
-              assert s.count('EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216')==1
+              assert s.count('EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216')==2
               p.write_text(s,encoding='utf-8')
               print('PATCHED',path)
           PY
@@ -48,7 +48,7 @@ jobs:
             revised=Path(f).read_text(encoding='utf-8')
             assert original.count('id="searchOrb"')==revised.count('id="searchOrb"')
             assert original.count('function persistVisualPolicy()')==revised.count('function persistVisualPolicy()')
-            assert revised.count('EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216')==1
+            assert revised.count('EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216')==2
             assert revised.count('countryRequest16845=nlRegionalIntent20261216||')==1
             assert revised.count('hy.validityMask16584[k]!==1')>=1
             assert revised.count('nlFlowScreen20261216')>=4
