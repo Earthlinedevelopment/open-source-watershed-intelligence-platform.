@@ -1,0 +1,42 @@
+name: Earthline PR127 Evidence-Integrity Audit
+on:
+  push:
+    branches:
+      - repair/audit-evidence-incomplete-20261214
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - batch: europe-asia
+            targets: Netherlands|Thailand|Vietnam
+          - batch: us-sparse
+            targets: Iowa|Arkansas|Nebraska|Oklahoma|Vermont
+          - batch: us-coastal
+            targets: Texas|Florida|Louisiana
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-save playwright@1.55.0
+      - run: npx playwright install --with-deps chromium
+      - name: Run live evidence-aware audit
+        env:
+          EARTHLINE_URL: https://earthlinedevelopment.org/
+          TARGETS: ${{ matrix.targets }}
+          BATCH: ${{ matrix.batch }}
+          OUTDIR: out-pr127-${{ matrix.batch }}
+        run: node lab/earthline-16844-global-gauge-regional-audit.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-audit-${{ matrix.batch }}
+          path: out-pr127-${{ matrix.batch }}/
+          retention-days: 3
