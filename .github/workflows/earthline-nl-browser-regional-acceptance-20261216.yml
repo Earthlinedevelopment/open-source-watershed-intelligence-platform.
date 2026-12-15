@@ -1,0 +1,63 @@
+name: Earthline Netherlands browser Regional acceptance
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-nl-browser-regional-acceptance-20261216.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-netherlands:
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test actual deployed Netherlands Run Analysis in Chrome
+        run: |
+          set -euo pipefail
+          CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -z "$CHROME" ]; then echo "No system Chrome binary; browser testing unavailable"; exit 1; fi
+          export CHROME
+          npm install --no-save --no-audit --no-fund playwright-core
+          node - <<'JS'
+          const {chromium}=require('playwright-core');
+          (async()=>{
+            const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME,args:['--no-sandbox','--disable-dev-shm-usage']});
+            try{
+              for(const url of ['https://earthlinedevelopment.org/','https://earthlinedevelopment.org/v2/']){
+                const page=await browser.newPage({viewport:{width:1440,height:900},ignoreHTTPSErrors:false});
+                const errors=[];
+                page.on('pageerror',e=>errors.push(String(e.message||e).slice(0,240)));
+                console.log('NAVIGATE',url);
+                await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000});
+                await page.locator('#searchInput').waitFor({state:'visible',timeout:30000});
+                await page.locator('#searchInput').fill('netherlands country');
+                await page.locator('#runBtn').click();
+                let verdict='timeout';
+                try{
+                  await page.waitForFunction(()=>!!(
+                    window.EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216||
+                    window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970
+                  ),null,{timeout:180000,polling:750});
+                  verdict='reached terminal diagnostic';
+                }catch(e){verdict='timeout '+String(e.message||e).slice(0,200);}
+                const state=await page.evaluate(()=>({
+                  query:document.querySelector('#searchInput')?.value,
+                  tier:document.documentElement.dataset.earthlineAnalysisTier,
+                  country:window.EARTHLINE_COUNTRY_HANDOFF_AUDIT_16845||null,
+                  netherlandsSwales:window.EARTHLINE_NETHERLANDS_REGIONAL_SCREEN_20261215||null,
+                  netherlandsFlows:window.EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216||null,
+                  published:window.EARTHLINE_REGIONAL_NATIVE_PUBLICATION_16920||null,
+                  regionalError:window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970||null
+                }));
+                console.log('NETHERLANDS_BROWSER_RESULT',JSON.stringify({url,verdict,state,errors:errors.slice(0,8)}));
+                await page.close();
+                if(!state.netherlandsFlows||!state.country?.countryRequest||state.netherlandsFlows.countryCode!=='nl')
+                  throw Error('Netherlands country Regional output acceptance failed '+url);
+                if(state.regionalError)throw Error('Netherlands runtime reported a failure '+url);
+              }
+            }finally{await browser.close();}
+          })().catch(e=>{console.error('BROWSER_ACCEPTANCE_FAILURE',String(e&&e.stack||e));process.exitCode=1;});
+          JS
