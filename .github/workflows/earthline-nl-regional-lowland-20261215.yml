@@ -20,55 +20,13 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           before="    if(focusMode){for(const f of swales.features||[]){"
-          insert="""    /* EARTHLINE NL COUNTRY REGIONAL SCREEN 20261215.
-       Country-scale DSM cannot certify polder/dike stability or local drainage.
-       Withhold proposed swales where sampled coarse elevation is <5 m above
-       DEM datum; retain upland candidates only with verified land cells and
-       accepted 0.2-4 percent slope. This is conservative screening, not a
-       flood map or engineered suitability determination. */
-    const nlRegionalScreen20261215=!focusMode&&countryRequest16845&&(
-      ['nl','nld'].includes(String(loc&&loc.countryCode||countryPackage16845&&countryPackage16845.countryCode||'').toLowerCase())||
-      /^(?:the\\s+)?netherlands$|^nederland$/i.test(String(q||'').trim())
-    );
-    let nlScreenAudit20261215=null;
-    if(nlRegionalScreen20261215){
-      const original20261215=(swales&&swales.features||[]);
-      const withheldReasons20261215={lowland:0,unverified:0,slope:0};
-      const checked20261215=original20261215.filter(f=>{
-        const pts=f&&f.geometry&&f.geometry.type==='LineString'?f.geometry.coordinates:[];
-        if(!Array.isArray(pts)||pts.length<2){withheldReasons20261215.unverified++;return false;}
-        const samples=[pts[0],pts[Math.floor((pts.length-1)/2)],pts[pts.length-1]];
-        for(const p of samples){
-          const g=llGrid(hy,p);
-          if(!g||!Number.isFinite(g.x)||!Number.isFinite(g.y)){withheldReasons20261215.unverified++;return false;}
-          const xx=Math.round(g.x),yy=Math.round(g.y);
-          if(xx<0||yy<0||xx>=hy.w||yy>=hy.h){withheldReasons20261215.unverified++;return false;}
-          const k=yy*hy.w+xx;
-          if(!hy.validityMask16584||hy.validityMask16584[k]!==1){withheldReasons20261215.unverified++;return false;}
-          const e=Number(hy.elev[k]),s=Number(hy.slope[k]);
-          if(!Number.isFinite(e)){withheldReasons20261215.unverified++;return false;}
-          if(e<5){withheldReasons20261215.lowland++;return false;}
-          if(!Number.isFinite(s)||s<0.2||s>4){withheldReasons20261215.slope++;return false;}
-        }
-        return true;
-      });
-      swales={type:'FeatureCollection',features:checked20261215};
-      nlScreenAudit20261215={build:'NL REGIONAL 20261215',runToken,input:original20261215.length,retained:checked20261215.length,
-        withheld:original20261215.length-checked20261215.length,reasons:withheldReasons20261215,
-        rule:'Lowland/unknown Dutch country-scale terrain is not verified for bioswales; consider living-dike systems where professionally appropriate. Remaining upland candidates are preliminary only.',
-        at:new Date().toISOString()};
-      window.EARTHLINE_NETHERLANDS_REGIONAL_SCREEN_20261215=nlScreenAudit20261215;
-      recordRun('netherlands_lowland_screen',runToken,nlScreenAudit20261215);
-    }
-"""
-          oldPre="""       !preBoundaryExplainsZero16329){
-      throw new Error('regional corridor preflight blocked:"""
-          newPre="""       !preBoundaryExplainsZero16329&&!nlRegionalScreen20261215){
-      throw new Error('regional corridor preflight blocked:"""
-          oldPost="""if(!focusMode&&swaleCount===0&&Number(generationAudit&&generationAudit.chosenBeforeTierGate||0)>0&&!boundaryExplainsZero16178){"""
-          newPost="""if(!focusMode&&swaleCount===0&&Number(generationAudit&&generationAudit.chosenBeforeTierGate||0)>0&&!boundaryExplainsZero16178&&!nlRegionalScreen20261215){"""
-          oldNote="""    const swaleNote=swaleCount?'':(focusMode?"""
-          newNote="""    const swaleNote=nlRegionalScreen20261215?' Netherlands lowland bioswale screening: '+Number(nlScreenAudit20261215&&nlScreenAudit20261215.withheld||0)+' unverified corridors withheld. Consider living-dike or managed-water systems where site-specific assessment supports them; retained upland corridors are preliminary screening only.':swaleCount?'':(focusMode?"""
+          insert="    /* EARTHLINE NL COUNTRY REGIONAL SCREEN 20261215.\n       Country-scale DSM cannot certify polder/dike stability or local drainage.\n       Withhold proposed swales where sampled coarse elevation is <5 m above\n       DEM datum; retain upland candidates only with verified land cells and\n       accepted 0.2-4 percent slope. This is conservative screening, not a\n       flood map or engineered suitability determination. */\n    const nlRegionalScreen20261215=!focusMode&&countryRequest16845&&(\n      ['nl','nld'].includes(String(loc&&loc.countryCode||countryPackage16845&&countryPackage16845.countryCode||'').toLowerCase())||\n      /^(?:the\\\\s+)?netherlands$|^nederland$/i.test(String(q||'').trim())\n    );\n    let nlScreenAudit20261215=null;\n    if(nlRegionalScreen20261215){\n      const original20261215=(swales&&swales.features||[]);\n      const withheldReasons20261215={lowland:0,unverified:0,slope:0};\n      const checked20261215=original20261215.filter(f=>{\n        const pts=f&&f.geometry&&f.geometry.type==='LineString'?f.geometry.coordinates:[];\n        if(!Array.isArray(pts)||pts.length<2){withheldReasons20261215.unverified++;return false;}\n        const samples=[pts[0],pts[Math.floor((pts.length-1)/2)],pts[pts.length-1]];\n        for(const p of samples){\n          const g=llGrid(hy,p);\n          if(!g||!Number.isFinite(g.x)||!Number.isFinite(g.y)){withheldReasons20261215.unverified++;return false;}\n          const xx=Math.round(g.x),yy=Math.round(g.y);\n          if(xx<0||yy<0||xx>=hy.w||yy>=hy.h){withheldReasons20261215.unverified++;return false;}\n          const k=yy*hy.w+xx;\n          if(!hy.validityMask16584||hy.validityMask16584[k]!==1){withheldReasons20261215.unverified++;return false;}\n          const e=Number(hy.elev[k]),s=Number(hy.slope[k]);\n          if(!Number.isFinite(e)){withheldReasons20261215.unverified++;return false;}\n          if(e<5){withheldReasons20261215.lowland++;return false;}\n          if(!Number.isFinite(s)||s<0.2||s>4){withheldReasons20261215.slope++;return false;}\n        }\n        return true;\n      });\n      swales={type:'FeatureCollection',features:checked20261215};\n      nlScreenAudit20261215={build:'NL REGIONAL 20261215',runToken,input:original20261215.length,retained:checked20261215.length,\n        withheld:original20261215.length-checked20261215.length,reasons:withheldReasons20261215,\n        rule:'Lowland/unknown Dutch country-scale terrain is not verified for bioswales; consider living-dike systems where professionally appropriate. Remaining upland candidates are preliminary only.',\n        at:new Date().toISOString()};\n      window.EARTHLINE_NETHERLANDS_REGIONAL_SCREEN_20261215=nlScreenAudit20261215;\n      recordRun('netherlands_lowland_screen',runToken,nlScreenAudit20261215);\n    }\n"
+          oldPre="       !preBoundaryExplainsZero16329){\n      throw new Error('regional corridor preflight blocked:"
+          newPre="       !preBoundaryExplainsZero16329&&!nlRegionalScreen20261215){\n      throw new Error('regional corridor preflight blocked:"
+          oldPost="if(!focusMode&&swaleCount===0&&Number(generationAudit&&generationAudit.chosenBeforeTierGate||0)>0&&!boundaryExplainsZero16178){"
+          newPost="if(!focusMode&&swaleCount===0&&Number(generationAudit&&generationAudit.chosenBeforeTierGate||0)>0&&!boundaryExplainsZero16178&&!nlRegionalScreen20261215){"
+          oldNote="    const swaleNote=swaleCount?'':(focusMode?"
+          newNote="    const swaleNote=nlRegionalScreen20261215?' Netherlands lowland bioswale screening: '+Number(nlScreenAudit20261215&&nlScreenAudit20261215.withheld||0)+' unverified corridors withheld. Consider living-dike or managed-water systems where site-specific assessment supports them; retained upland corridors are preliminary screening only.':swaleCount?'':(focusMode?"
           for filename in ['index.html','v2/index.html']:
             p=Path(filename);s=p.read_text(encoding='utf-8')
             for needle in [before,oldPre,oldPost,oldNote]:
