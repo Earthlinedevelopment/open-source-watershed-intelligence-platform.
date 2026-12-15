@@ -1,0 +1,121 @@
+name: Earthline Netherlands Regional lowland suitability repair
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-nl-regional-lowland-20261215.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Apply constrained Netherlands country-scale opportunity screening
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          before="    if(focusMode){for(const f of swales.features||[]){"
+          insert="""    /* EARTHLINE NL COUNTRY REGIONAL SCREEN 20261215.
+       Country-scale DSM cannot certify polder/dike stability or local drainage.
+       Withhold proposed swales where sampled coarse elevation is <5 m above
+       DEM datum; retain upland candidates only with verified land cells and
+       accepted 0.2-4 percent slope. This is conservative screening, not a
+       flood map or engineered suitability determination. */
+    const nlRegionalScreen20261215=!focusMode&&countryRequest16845&&(
+      ['nl','nld'].includes(String(loc&&loc.countryCode||countryPackage16845&&countryPackage16845.countryCode||'').toLowerCase())||
+      /^(?:the\\s+)?netherlands$|^nederland$/i.test(String(q||'').trim())
+    );
+    let nlScreenAudit20261215=null;
+    if(nlRegionalScreen20261215){
+      const original20261215=(swales&&swales.features||[]);
+      const withheldReasons20261215={lowland:0,unverified:0,slope:0};
+      const checked20261215=original20261215.filter(f=>{
+        const pts=f&&f.geometry&&f.geometry.type==='LineString'?f.geometry.coordinates:[];
+        if(!Array.isArray(pts)||pts.length<2){withheldReasons20261215.unverified++;return false;}
+        const samples=[pts[0],pts[Math.floor((pts.length-1)/2)],pts[pts.length-1]];
+        for(const p of samples){
+          const g=llGrid(hy,p);
+          if(!g||!Number.isFinite(g.x)||!Number.isFinite(g.y)){withheldReasons20261215.unverified++;return false;}
+          const xx=Math.round(g.x),yy=Math.round(g.y);
+          if(xx<0||yy<0||xx>=hy.w||yy>=hy.h){withheldReasons20261215.unverified++;return false;}
+          const k=yy*hy.w+xx;
+          if(!hy.validityMask16584||hy.validityMask16584[k]!==1){withheldReasons20261215.unverified++;return false;}
+          const e=Number(hy.elev[k]),s=Number(hy.slope[k]);
+          if(!Number.isFinite(e)){withheldReasons20261215.unverified++;return false;}
+          if(e<5){withheldReasons20261215.lowland++;return false;}
+          if(!Number.isFinite(s)||s<0.2||s>4){withheldReasons20261215.slope++;return false;}
+        }
+        return true;
+      });
+      swales={type:'FeatureCollection',features:checked20261215};
+      nlScreenAudit20261215={build:'NL REGIONAL 20261215',runToken,input:original20261215.length,retained:checked20261215.length,
+        withheld:original20261215.length-checked20261215.length,reasons:withheldReasons20261215,
+        rule:'Lowland/unknown Dutch country-scale terrain is not verified for bioswales; consider living-dike systems where professionally appropriate. Remaining upland candidates are preliminary only.',
+        at:new Date().toISOString()};
+      window.EARTHLINE_NETHERLANDS_REGIONAL_SCREEN_20261215=nlScreenAudit20261215;
+      recordRun('netherlands_lowland_screen',runToken,nlScreenAudit20261215);
+    }
+"""
+          oldPre="""       !preBoundaryExplainsZero16329){
+      throw new Error('regional corridor preflight blocked:"""
+          newPre="""       !preBoundaryExplainsZero16329&&!nlRegionalScreen20261215){
+      throw new Error('regional corridor preflight blocked:"""
+          oldPost="""if(!focusMode&&swaleCount===0&&Number(generationAudit&&generationAudit.chosenBeforeTierGate||0)>0&&!boundaryExplainsZero16178){"""
+          newPost="""if(!focusMode&&swaleCount===0&&Number(generationAudit&&generationAudit.chosenBeforeTierGate||0)>0&&!boundaryExplainsZero16178&&!nlRegionalScreen20261215){"""
+          oldNote="""    const swaleNote=swaleCount?'':(focusMode?"""
+          newNote="""    const swaleNote=nlRegionalScreen20261215?' Netherlands lowland bioswale screening: '+Number(nlScreenAudit20261215&&nlScreenAudit20261215.withheld||0)+' unverified corridors withheld. Consider living-dike or managed-water systems where site-specific assessment supports them; retained upland corridors are preliminary screening only.':swaleCount?'':(focusMode?"""
+          for filename in ['index.html','v2/index.html']:
+            p=Path(filename);s=p.read_text(encoding='utf-8')
+            for needle in [before,oldPre,oldPost,oldNote]:
+              assert s.count(needle)==1,(filename,needle[:70],s.count(needle))
+            assert 'id="searchOrb"' in s and 'Slow it.' in s
+            s=s.replace(before,insert+before,1)
+            s=s.replace(oldPre,newPre,1).replace(oldPost,newPost,1).replace(oldNote,newNote,1)
+            assert s.count('EARTHLINE_NETHERLANDS_REGIONAL_SCREEN_20261215')==1
+            p.write_text(s,encoding='utf-8')
+            print(filename,'Netherlands Regional lowland screen installed')
+          PY
+      - name: Verify two-file controlled diff and parse all scripts
+        run: |
+          set -euo pipefail
+          git diff --check
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          files=sorted(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines())
+          assert files==['index.html','v2/index.html'],files
+          for p in files:
+            before=subprocess.check_output(['git','show','HEAD:'+p],text=True)
+            after=Path(p).read_text()
+            assert before.count('EARTHLINE_NETHERLANDS_REGIONAL_SCREEN_20261215')==0
+            assert after.count('EARTHLINE_NETHERLANDS_REGIONAL_SCREEN_20261215')==1
+            assert before.count('id="searchOrb"')==after.count('id="searchOrb"')
+            assert before.count('function persistVisualPolicy()')==after.count('function persistVisualPolicy()')
+            assert 'hy.validityMask16584[k]!==1' in after
+            assert 'e<5' in after and 's<0.2||s>4' in after
+            assert 'nlRegionalScreen20261215' in after
+          print('PASS: V1/V2 approved presentation untouched; Netherlands-only regional swale screen')
+          PY
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const f of ['index.html','v2/index.html']){
+            const html=fs.readFileSync(f,'utf8');let n=0;
+            for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){
+              if(m[1].trim()){new vm.Script(m[1]);n++;}
+            }
+            if(n<30)throw Error('Low script coverage '+f+' '+n);
+            console.log('PASS JS',f,n);
+          }
+          JS
+      - name: Publish tested V1 V2 Netherlands Regional repair
+        run: |
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html v2/index.html
+          git commit -m 'fix: screen Netherlands Regional lowland swales before publication'
+          git push origin HEAD:pages-live
