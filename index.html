@@ -33604,6 +33604,21 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     const box=input.closest('.searchbox');if(!box)return;
     for(const id of ['earthlineSearchSuggestions15920','earthlineSearchSuggestions15940','earthlineSearchSuggestions15970'])document.getElementById(id)?.remove();
     const menu=document.createElement('div');menu.id='earthlineSearchSuggestions15970';menu.setAttribute('role','listbox');document.body.appendChild(menu);
+    /* NL REGIONAL RUN BUTTON POINTER REPAIR 20261216.
+       Suggestions are positioned on document.body and can overlap Run Analysis.
+       Preserve suggestion selection outside the button, but never let an
+       overlapping suggestion steal a pointer intended for Run Analysis. */
+    const redirectCoveredRun20261216=e=>{
+      const button=document.getElementById('runBtn');
+      if(!button||!Number.isFinite(e.clientX)||!Number.isFinite(e.clientY))return;
+      const r=button.getBoundingClientRect();
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
+      e.preventDefault();e.stopImmediatePropagation();
+      menu.classList.remove('open');
+      if(e.type==='pointerdown')button.click();
+    };
+    menu.addEventListener('pointerdown',redirectCoveredRun20261216,true);
+    menu.addEventListener('click',redirectCoveredRun20261216,true);
     const rows=suggestions();
     function positionMenu16201(){const r=box.getBoundingClientRect(),w=Math.max(320,Math.min(620,window.innerWidth-r.left-18));menu.style.setProperty('left',r.left+'px','important');menu.style.setProperty('top',(r.bottom+8)+'px','important');menu.style.setProperty('width',w+'px','important');}
     function placeIntentRows16539(raw){
