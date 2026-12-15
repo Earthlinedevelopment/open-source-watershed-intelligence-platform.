@@ -6,8 +6,7 @@ for(const query of ['Netherlands','Thailand','Vietnam']){
   try{
     await page.goto('https://earthlinedevelopment.org/',{waitUntil:'domcontentloaded',timeout:45000});
     await page.waitForSelector('#searchInput',{timeout:25000});
-    await page.fill('#searchInput',query);
-    await page.locator('#runBtn').click();
+    await page.evaluate(q=>{const input=document.getElementById('searchInput');input.value=q;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('runBtn').click();},query);
     await page.waitForFunction(q=>{
       const d=window.EARTHLINE_DISPLAYED_RUN_16151||window.EARTHLINE_LAST_LIVE_REGIONAL_RUN_15970||{};
       const e=window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970||{};
