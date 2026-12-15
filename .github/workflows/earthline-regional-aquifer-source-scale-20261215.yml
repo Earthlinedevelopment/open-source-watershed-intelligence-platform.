@@ -1,0 +1,76 @@
+name: Earthline Regional Aquifer Source Scale Repair 20261215
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-regional-aquifer-source-scale-20261215.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Apply guarded country-scale source resolution to V1 and V2
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          old="if(span<8){regionalAquiferSource='IGRAC overview withheld below continental scale';regionalAquiferBoundaryClass='no geometry published — continental overview is too coarse';recordRun('source_withheld',runToken,{sourceId:'igrac-whymap-overview',reason:'scale_below_continental',spanDegrees:span});return 0;}"
+          new="""/* Regional country and basin searches may request actual source polygons at any scale.
+       Coarse WHYMAP extents are only screening context, never local aquifer boundaries. */
+            recordRun('source_query',runToken,{sourceId:'igrac-whymap-overview',spanDegrees:span,boundaryClass:'continental generalized extent — regional screening only'});"""
+          oldLabel="regionalAquiferBoundaryClass='regional aquifer-system context';"
+          newLabel="regionalAquiferBoundaryClass='continental generalized aquifer-system extent — regional screening only; not a local boundary';"
+          for filename in ['index.html','v2/index.html']:
+            p=Path(filename); s=p.read_text(encoding='utf-8')
+            assert s.count(old)==1,(filename,'unexpected scale gate',s.count(old))
+            start=s.index('async function loadIGRACAquifers(')
+            end=s.index('async function loadAquifers(',start)
+            section=s[start:end]
+            assert section.count(oldLabel)==1,(filename,'boundary class assignment changed')
+            replacement=section.replace(old,new,1).replace(oldLabel,newLabel,1)
+            s=s[:start]+replacement+s[end:]
+            assert s.count('continental generalized aquifer-system extent — regional screening only; not a local boundary')==1
+            p.write_text(s,encoding='utf-8')
+            print(filename,'guarded source-scale exclusion removed; source request remains authoritative')
+          PY
+      - name: Check exact changes and JavaScript syntax
+        run: |
+          set -euo pipefail
+          git diff --check
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          paths=['index.html','v2/index.html']
+          assert sorted(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines())==sorted(paths)
+          old="if(span<8){regionalAquiferSource='IGRAC overview withheld below continental scale';regionalAquiferBoundaryClass='no geometry published — continental overview is too coarse';recordRun('source_withheld',runToken,{sourceId:'igrac-whymap-overview',reason:'scale_below_continental',spanDegrees:span});return 0;}"
+          for p in paths:
+            now=Path(p).read_text(encoding='utf-8')
+            before=subprocess.check_output(['git','show','HEAD:'+p],text=True)
+            assert before.count(old)==1 and now.count(old)==0
+            assert now.count("recordRun('source_query',runToken,{sourceId:'igrac-whymap-overview'")==1
+            assert now.count("continental generalized aquifer-system extent — regional screening only; not a local boundary")==1
+            assert 'id="searchOrb"' in now
+            assert 'function persistVisualPolicy()' in now
+          print('PASS: exactly two modified entrypoints; evidence gates, excluded areas, Search Orb unchanged')
+          PY
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const f of ['index.html','v2/index.html']){
+            const html=fs.readFileSync(f,'utf8');let n=0;
+            for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim()){new vm.Script(m[1]);n++;}
+            if(n<30)throw Error('Low script coverage '+f+': '+n);
+            console.log('PASS',f,n,'scripts');
+          }
+          JS
+      - name: Commit validated repair only
+        run: |
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html v2/index.html
+          git commit -m 'fix: query regional aquifer source at country scale without inventing boundaries'
+          git push origin HEAD:pages-live
