@@ -1,0 +1,22 @@
+name: Earthline read-only regional corridor discrepancy diagnosis
+on:
+  push:
+    branches: [repair/geocoder-fallback-20261214]
+    paths: ['.github/workflows/earthline-regional-corridor-diagnostic-20261214.yml']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install test-only browser
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Inspect actual live regional swale projection and thresholds
+        run: node lab/earthline-regional-corridor-diagnostic-20261214.mjs
