@@ -1,0 +1,55 @@
+name: Repair V2 Netherlands Country Search
+on:
+  push:
+    branches: [main]
+    paths: ['lab/TRIGGER-V2-NL-20261214.txt']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Guarded V2-only resolver patch
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('v2/index.html')
+          s=p.read_text()
+          needle='function earthlineRegionOverride(q){\n  const key=(q||"").toLowerCase().trim().replace(/,+/g," ").replace(/\\s+/g," ");'
+          marker='EARTHLINE NETHERLANDS SEARCH V2 20261214'
+          assert s.count(needle)==1, 'V2 resolver changed; refusing patch'
+          assert marker not in s, 'Already patched; refusing duplicate'
+          patch='''\n  // EARTHLINE NETHERLANDS SEARCH V2 20261214: location only, not groundwater evidence.
+            if(/^(?:(?:country|nation) of )?(?:the )?netherlands(?: (?:country|nation|europe))?$|^nederland$|^nederlanden$|^holland$/.test(key)){
+              return {q:key,name:"Netherlands",sub:"Country / regional screening",fullName:"Netherlands",countryCode:"nl",placeType:"country",lat:52.1326,lng:5.2913,bbox:[3.35,50.75,7.23,53.56],zoomHint:6.35,planning:true,acres:0,elevM:0,precipIn:0,trendDeg:0,trendSlope:0,relief:0,rough:1,runC:0,zones:["Regional view"]};
+            }
+          '''
+          p.write_text(s.replace(needle,needle+patch,1))
+          assert p.read_text().count(marker)==1
+          PY
+      - name: Validate no syntax errors and scope
+        run: |
+          git diff --check
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          const html=fs.readFileSync('v2/index.html','utf8');
+          let n=0;
+          for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){if(m[1].trim()){new vm.Script(m[1]);n++;}}
+          if(n<30)throw Error('Unexpectedly low inline script coverage');
+          console.log('Parsed',n,'inline scripts');
+          JS
+          test "$(git diff --name-only)" = "v2/index.html"
+          test "$(git diff --numstat | awk '{print $1+$2}')" -lt 10
+      - name: Publish to existing live branch
+        run: |
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add v2/index.html
+          git commit -m 'fix: Netherlands country search in V2, preserve approved interface'
+          git push origin HEAD:pages-live
