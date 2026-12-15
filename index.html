@@ -32804,6 +32804,46 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
       contours=bounded16539.contours;flows=bounded16539.flows;swales=bounded16539.swales;genericBoundaryAudit16539=bounded16539.audit;
       window.EARTHLINE_REGIONAL_JURISDICTION_BOUNDARY_AUDIT_16539=JSON.parse(JSON.stringify(genericBoundaryAudit16539));
     }
+    /* EARTHLINE NL COUNTRY REGIONAL SCREEN 20261215.
+       Country-scale DSM cannot certify polder/dike stability or local drainage.
+       Withhold proposed swales where sampled coarse elevation is <5 m above
+       DEM datum; retain upland candidates only with verified land cells and
+       accepted 0.2-4 percent slope. This is conservative screening, not a
+       flood map or engineered suitability determination. */
+    const nlRegionalScreen20261215=!focusMode&&countryRequest16845&&(
+      ['nl','nld'].includes(String(loc&&loc.countryCode||countryPackage16845&&countryPackage16845.countryCode||'').toLowerCase())||
+      /^(?:the\\s+)?netherlands$|^nederland$/i.test(String(q||'').trim())
+    );
+    let nlScreenAudit20261215=null;
+    if(nlRegionalScreen20261215){
+      const original20261215=(swales&&swales.features||[]);
+      const withheldReasons20261215={lowland:0,unverified:0,slope:0};
+      const checked20261215=original20261215.filter(f=>{
+        const pts=f&&f.geometry&&f.geometry.type==='LineString'?f.geometry.coordinates:[];
+        if(!Array.isArray(pts)||pts.length<2){withheldReasons20261215.unverified++;return false;}
+        const samples=[pts[0],pts[Math.floor((pts.length-1)/2)],pts[pts.length-1]];
+        for(const p of samples){
+          const g=llGrid(hy,p);
+          if(!g||!Number.isFinite(g.x)||!Number.isFinite(g.y)){withheldReasons20261215.unverified++;return false;}
+          const xx=Math.round(g.x),yy=Math.round(g.y);
+          if(xx<0||yy<0||xx>=hy.w||yy>=hy.h){withheldReasons20261215.unverified++;return false;}
+          const k=yy*hy.w+xx;
+          if(!hy.validityMask16584||hy.validityMask16584[k]!==1){withheldReasons20261215.unverified++;return false;}
+          const e=Number(hy.elev[k]),s=Number(hy.slope[k]);
+          if(!Number.isFinite(e)){withheldReasons20261215.unverified++;return false;}
+          if(e<5){withheldReasons20261215.lowland++;return false;}
+          if(!Number.isFinite(s)||s<0.2||s>4){withheldReasons20261215.slope++;return false;}
+        }
+        return true;
+      });
+      swales={type:'FeatureCollection',features:checked20261215};
+      nlScreenAudit20261215={build:'NL REGIONAL 20261215',runToken,input:original20261215.length,retained:checked20261215.length,
+        withheld:original20261215.length-checked20261215.length,reasons:withheldReasons20261215,
+        rule:'Lowland/unknown Dutch country-scale terrain is not verified for bioswales; consider living-dike systems where professionally appropriate. Remaining upland candidates are preliminary only.',
+        at:new Date().toISOString()};
+      window.EARTHLINE_NETHERLANDS_REGIONAL_SCREEN_20261215=nlScreenAudit20261215;
+      recordRun('netherlands_lowland_screen',runToken,nlScreenAudit20261215);
+    }
     if(focusMode){for(const f of swales.features||[]){f.properties=Object.assign({},f.properties||{},{analysis_tier:'focus',label:String(f.properties?.grade||'C')+String(f.properties?.rank||'')+' — FOCUS BIOSWALE OPPORTUNITY',screening:'fixed 3 km focus screening; not a property alignment; field and bare-earth verification required'});}}
 
     /* EARTHLINE 16329 — core preflight occurs before any final Regional display
@@ -32822,7 +32862,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
 
     if(!focusMode&&preSwaleCount16329===0&&
        Number(preGenerationAudit16329&&preGenerationAudit16329.chosenBeforeTierGate||0)>0&&
-       !preBoundaryExplainsZero16329){
+       !preBoundaryExplainsZero16329&&!nlRegionalScreen20261215){
       throw new Error('regional corridor preflight blocked: terrain-derived candidates existed but zero corridors survived');
     }
     const preRelief16329=Number(dem&&dem.max)-Number(dem&&dem.min);
@@ -33063,7 +33103,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
       (vermontRequest&&vermontBoundaryAudit16178&&Number(vermontBoundaryAudit16178.before&&vermontBoundaryAudit16178.before.swales||0)>0&&Number(vermontBoundaryAudit16178.after&&vermontBoundaryAudit16178.after.swales||0)===0)||
       (genericBoundaryAudit16539&&Number(genericBoundaryAudit16539.before&&genericBoundaryAudit16539.before.swales||0)>0&&Number(genericBoundaryAudit16539.after&&genericBoundaryAudit16539.after.swales||0)===0)
     );
-    if(!focusMode&&swaleCount===0&&Number(generationAudit&&generationAudit.chosenBeforeTierGate||0)>0&&!boundaryExplainsZero16178){
+    if(!focusMode&&swaleCount===0&&Number(generationAudit&&generationAudit.chosenBeforeTierGate||0)>0&&!boundaryExplainsZero16178&&!nlRegionalScreen20261215){
       throw new Error('regional corridor publication blocked: terrain-derived candidates existed but zero corridors survived; a focus-only contour tolerance must not govern regional screening');
     }
     if(swaleCount>0&&overlayAudit&&Number(overlayAudit.swaleLines||0)===0){
@@ -33110,7 +33150,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
 
     const isVermont=/\bvermont\b|\bvt\b/i.test(q)||((loc&&loc.lat)>=42.7&&(loc&&loc.lat)<=45.1&&(loc&&loc.lng)>=-73.5&&(loc&&loc.lng)<=-71.4);
     const nullWhy=String((boundaryExplainsZero16178||genericBoundaryAudit16539&&Number(genericBoundaryAudit16539.before&&genericBoundaryAudit16539.before.swales||0)>0&&Number(genericBoundaryAudit16539.after&&genericBoundaryAudit16539.after.swales||0)===0)?'all terrain-derived corridors in the computational envelope were outside the selected jurisdiction polygon':((generationAudit&&generationAudit.nullReason)||'no qualifying terrain-derived corridors met the active tier criteria'));
-    const swaleNote=swaleCount?'':(focusMode?' No qualifying bioswale corridors were identified in this 3 km focus area. Reason: '+nullWhy+'.':' No qualifying regional opportunity corridors were found. Reason: '+nullWhy+'. This null may be published only when the generation and publication audits agree.');
+    const swaleNote=nlRegionalScreen20261215?' Netherlands lowland bioswale screening: '+Number(nlScreenAudit20261215&&nlScreenAudit20261215.withheld||0)+' unverified corridors withheld. Consider living-dike or managed-water systems where site-specific assessment supports them; retained upland corridors are preliminary screening only.':swaleCount?'':(focusMode?' No qualifying bioswale corridors were identified in this 3 km focus area. Reason: '+nullWhy+'.':' No qualifying regional opportunity corridors were found. Reason: '+nullWhy+'. This null may be published only when the generation and publication audits agree.');
     const buildReport16198=(context={})=>({build:BUILD,runToken,liveDataOnly:true,query:q,tier:focusMode?'focus':'regional',mode:focusMode?'focus':'regional',bounds:b,boundsHash:bHash,
       extentClass:loc&&loc.extentClass||'Earthline governed analysis extent',
       recharge:regionalRecharge16492,
