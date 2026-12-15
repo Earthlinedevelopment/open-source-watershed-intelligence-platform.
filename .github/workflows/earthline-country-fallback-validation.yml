@@ -1,0 +1,76 @@
+name: Earthline isolated country search fallback validation
+on:
+  push:
+    branches: [repair/geocoder-fallback-20261214]
+    paths: ['.github/workflows/earthline-country-fallback-validation.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply scoped country lookup to candidate only
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp index.html /tmp/earthline-original.html
+          python3 lab/repair-geocoder-fallback-20261214.py index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          old=Path('/tmp/earthline-original.html').read_text()
+          new=Path('index.html').read_text()
+          start='function earthlineRegionOverride(q){'
+          assert old.count(start)==1 and new.count(start)==1
+          assert old in new.replace(new[new.index('// Offline country framing'):new.index('\n\n  // EARTHLINE NETHERLANDS SEARCH')],''), 'unexpected change outside lookup'
+          assert len(new)>len(old)
+          print('PASS: exact additive patch, original code preserved')
+          PY
+      - name: Inline JS syntax and regional fallback behavior
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          import subprocess
+          class Scripts(HTMLParser):
+              def __init__(self):super().__init__();self.inside=False;self.parts=[];self.current=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag=='script':
+                      a=dict(attrs);self.inside=not a.get('src') and a.get('type','').lower() not in ('application/json','application/ld+json')
+                      self.current=[]
+              def handle_data(self,data):
+                  if self.inside:self.current.append(data)
+              def handle_endtag(self,tag):
+                  if tag=='script' and self.inside:
+                      self.parts.append(''.join(self.current));self.inside=False
+          s=Path('index.html').read_text()
+          p=Scripts();p.feed(s)
+          for i,x in enumerate(p.parts):
+              f=Path('/tmp/earthline-script-'+str(i)+'.js');f.write_text(x)
+              r=subprocess.run(['node','--check',str(f)],capture_output=True,text=True)
+              if r.returncode:raise SystemExit('SCRIPT '+str(i)+' '+r.stderr)
+          assert len(p.parts)>45
+          a=s.index('function earthlineRegionOverride(q){')
+          b=s.index('function earthlineNoBuildStamp(){',a)
+          js=s[a:b]+"""
+          for(const [query,code] of [['Japan','jp'],['Brazil','br'],['Colombia','co'],['Egypt','eg'],['Philippines','ph'],['Switzerland','ch'],['Iceland','is']]){
+            const r=earthlineRegionOverride(query);
+            if(!r||r.countryCode!==code||r.placeType!=='country'||r.precipIn!==0||!Array.isArray(r.bbox))throw Error('failed country '+query);
+          }
+          if(earthlineRegionOverride('Completely Unknown Country')!==null)throw Error('unexpected guess');
+          console.log('PASS: seven country lookups and unrecognized name rejection');
+          """
+          f=Path('/tmp/earthline-country-verify.js');f.write_text('const EARTHLINE_REGION_OVERRIDES={};const EARTHLINE_GLENWOOD_PLANNING={};\n'+js)
+          r=subprocess.run(['node',str(f)],capture_output=True,text=True)
+          print(r.stdout)
+          if r.returncode:raise SystemExit(r.stderr)
+          print('PASS: '+str(len(p.parts))+' inline scripts syntax checked')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: earthline-country-search-isolated-candidate
+          path: index.html
+          retention-days: 7
