@@ -1,0 +1,57 @@
+name: Earthline Regional Aquifer Label Preservation
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-regional-aquifer-wetland-20261215.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Apply guarded Regional-only visibility repair
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('index.html')
+          s=p.read_text(encoding='utf-8')
+          old="try{if(m.getLayer?.('el-live-aquifer-label-15970'))m.setLayoutProperty('el-live-aquifer-label-15970','visibility','none')}catch(_){}"
+          new="/* Regional groundwater labels are not gated by wetlands/no-build exclusions. */\n      try{if(m.getLayer?.('el-live-aquifer-label-15970'))m.setLayoutProperty('el-live-aquifer-label-15970','visibility',(src?._data?.features?.length||aquiferCache?.features?.length)?'visible':'none')}catch(_){}"
+          assert s.count(old)==1, f'Expected one legacy Regional hide policy, found {s.count(old)}'
+          assert 'Regional groundwater labels are not gated by wetlands/no-build exclusions.' not in s
+          assert 'function persistVisualPolicy()' in s
+          start=s.index('function persistVisualPolicy()')
+          assert old in s[start:start+4500], 'Would touch a non-Regional owner'
+          p.write_text(s.replace(old,new,1),encoding='utf-8')
+          assert p.read_text(encoding='utf-8').count('Regional groundwater labels are not gated by wetlands/no-build exclusions.')==1
+          PY
+      - name: Verify no unrelated changes, syntax, and safety invariants
+        run: |
+          set -euo pipefail
+          git diff --check
+          test "$(git diff --name-only)" = "index.html"
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm'),cp=require('child_process');
+          const html=fs.readFileSync('index.html','utf8');
+          const original=cp.execFileSync('git',['show','HEAD:index.html'],{encoding:'utf8',maxBuffer:20*1024*1024});
+          const old="try{if(m.getLayer?.('el-live-aquifer-label-15970'))m.setLayoutProperty('el-live-aquifer-label-15970','visibility','none')}catch(_){}";
+          const newer="/* Regional groundwater labels are not gated by wetlands/no-build exclusions. */\n      try{if(m.getLayer?.('el-live-aquifer-label-15970'))m.setLayoutProperty('el-live-aquifer-label-15970','visibility',(src?._data?.features?.length||aquiferCache?.features?.length)?'visible':'none')}catch(_){}";
+          if(original.replace(old,newer)!==html)throw Error('Other content changed');
+          let n=0;
+          for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){if(m[1].trim()){new vm.Script(m[1]);n++;}}
+          if(n<30)throw Error('Unexpected script count: '+n);
+          console.log('PASS',n,'scripts; exact one-substitution diff; wetland exclusions unchanged');
+          JS
+      - name: Publish only validated repair
+        run: |
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html
+          git commit -m 'fix: Regional mapped aquifer labels remain visible in wetlands'
+          git push origin HEAD:pages-live
