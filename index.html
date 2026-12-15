@@ -32043,7 +32043,14 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     const countryProfileText16845=String(profile16549&&(
       profile16549.profileId||profile16549.id||profile16549.code||profile16549.name||profile16549
     )||'').toLowerCase();
-    const countryRequest16845=!!(loc&&String(loc.placeType||'').toLowerCase()==='country')||countryProfileText16845.startsWith('country-');
+    const nlRegionalIntent20261216=/^(?:(?:country|nation) of )?(?:the )?(?:netherlands|nederland|nederlanden|holland)(?: (?:country|nation|europe))?$/i.test(String(q||'').trim().replace(/\s+/g,' '));
+    if(nlRegionalIntent20261216){
+      loc=Object.assign({},loc||{},{
+        name:'Netherlands',fullName:'Netherlands',countryCode:'nl',placeType:'country',
+        lat:52.1326,lng:5.2913,bbox:[3.35,50.75,7.23,53.56]
+      });
+    }
+    const countryRequest16845=nlRegionalIntent20261216||!!(loc&&String(loc.placeType||'').toLowerCase()==='country')||countryProfileText16845.startsWith('country-');
     window.EARTHLINE_COUNTRY_HANDOFF_AUDIT_16845={stage:'intent',locPlaceType:String(loc&&loc.placeType||''),profileText:countryProfileText16845,countryRequest:countryRequest16845,at:new Date().toISOString()};
     let countryPackage16845=null;
     if(countryRequest16845){
@@ -32771,6 +32778,44 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
       window.EARTHLINE_STYLE_WATER_INDEX_16584={build:'EARTHLINE 16584',runToken,featureCount:Number(hy.styleWaterIndex16584.featureCount||0),partCount:Number(hy.styleWaterIndex16584.partCount||0),sourceCount:Number(hy.styleWaterIndex16584.sourceCount||0),binCount:Object.keys(hy.styleWaterIndex16584.bins||{}).length,at:new Date().toISOString()};
     }
     let flows=makeFlows(hy);noteRegionalProgress16347('DERIVING WATER PATHS + BIOSWALES · FLOWS COMPLETE',runToken);await wait(0);
+    /* NETHERLANDS 20261216 — coarse DEM routing must not masquerade as mapped
+       rivers through polder, sea-level, or otherwise unverified lowland terrain.
+       Preserve supported higher-ground drainage and its corresponding arrows;
+       keep full water-path data untouched in every other country. */
+    const nlFlowScreen20261216=!focusMode&&(nlRegionalIntent20261216||
+      (String(loc&&loc.countryCode||'').toLowerCase()==='nl'&&String(loc&&loc.placeType||'').toLowerCase()==='country'));
+    if(nlFlowScreen20261216){
+      const original20261216=flows.features.filter(f=>f?.properties?.feature_type==='flow');
+      const retained20261216=original20261216.filter(f=>{
+        const coords=f?.geometry?.type==='LineString'?f.geometry.coordinates:[];
+        if(!Array.isArray(coords)||coords.length<2||!hy.validityMask16584)return false;
+        const stride=Math.max(1,Math.floor((coords.length-1)/12));
+        for(let i=0;i<coords.length;i+=stride){
+          const g=llGrid(hy,coords[i]);
+          if(!g||!Number.isFinite(g.x)||!Number.isFinite(g.y))return false;
+          const x=Math.round(g.x),y=Math.round(g.y);
+          if(x<0||y<0||x>=hy.w||y>=hy.h)return false;
+          const k=y*hy.w+x;
+          if(hy.validityMask16584[k]!==1||!Number.isFinite(Number(hy.elev[k]))||Number(hy.elev[k])<5)return false;
+        }
+        return true;
+      });
+      const keptVertices20261216=new Set();
+      for(const f of retained20261216)for(const p of f.geometry.coordinates){
+        keptVertices20261216.add(Number(p[0])+','+Number(p[1]));
+      }
+      const arrows20261216=flows.features.filter(f=>
+        f?.properties?.feature_type==='flow-arrow'&&Array.isArray(f?.geometry?.coordinates)&&
+        keptVertices20261216.has(Number(f.geometry.coordinates[0])+','+Number(f.geometry.coordinates[1])));
+      flows={type:'FeatureCollection',features:[...retained20261216,...arrows20261216]};
+      window.EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216={
+        runToken,countryCode:'nl',generated:original20261216.length,retained:retained20261216.length,
+        withheld:original20261216.length-retained20261216.length,arrows:arrows20261216.length,
+        rule:'DEM-modeled lowland routing withheld below 5 m or without land evidence; does not assert mapped river absence',
+        at:new Date().toISOString()
+      };
+      recordRun('netherlands_modeled_flow_screen',runToken,window.EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216);
+    }
     if(!focusMode&&hy.validityMask16584){
       let unsafe16584=0,segments16584=0;
       for(const f16584 of (flows&&flows.features||[])){
@@ -32867,7 +32912,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     }
     const preRelief16329=Number(dem&&dem.max)-Number(dem&&dem.min);
     const preFocusNullValid16329=focusMode&&Number.isFinite(preRelief16329)&&preRelief16329<15;
-    if(!focusMode&&(!preContourLineCount16329||!preContourLabelCount16329||!preFlowLineCount16329||!preFlowArrowCount16329)){
+    if(!focusMode&&(!preContourLineCount16329||!preContourLabelCount16329||(!nlFlowScreen20261216&&(!preFlowLineCount16329||!preFlowArrowCount16329)))){
       throw new Error('regional core preflight incomplete: contours '+preContourLineCount16329+', labels '+preContourLabelCount16329+', flows '+preFlowLineCount16329+', arrows '+preFlowArrowCount16329);
     }
     if(focusMode&&!preFocusNullValid16329&&!preFlowLineCount16329&&!preFlowArrowCount16329){
@@ -33144,7 +33189,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     const productAudit={build:BUILD,runToken,tier:focusMode?'focus':'regional',bounds:b,boundsHash:bHash,terrain:{source:dem.source||'Open elevation data',tileZoom:dem.z,minM:dem.min,maxM:dem.max,reliefM:Number((dem.max-dem.min).toFixed(3)),grid:[dem.w,dem.h]},derived:{contourLineCount,contourLabelCount,flowLineCount,flowArrowCount,swaleCount},checkedAt:new Date().toISOString()};
     window.EARTHLINE_TERRAIN_PRODUCTS_AUDIT_16157=productAudit;
     const focusNullValid=focusMode&&Number.isFinite(productAudit.terrain.reliefM)&&productAudit.terrain.reliefM<15;
-    if(!focusMode&&(!contourLineCount||!contourLabelCount||!flowLineCount||!flowArrowCount))throw new Error('regional terrain products incomplete: contours '+contourLineCount+', labels '+contourLabelCount+', flows '+flowLineCount+', arrows '+flowArrowCount+', relief '+productAudit.terrain.reliefM+' m');
+    if(!focusMode&&(!contourLineCount||!contourLabelCount||(!nlFlowScreen20261216&&(!flowLineCount||!flowArrowCount))))throw new Error('regional terrain products incomplete: contours '+contourLineCount+', labels '+contourLabelCount+', flows '+flowLineCount+', arrows '+flowArrowCount+', relief '+productAudit.terrain.reliefM+' m');
     if(focusMode&&!focusNullValid&&!flowLineCount&&!flowArrowCount)throw new Error('focus terrain products incomplete: flows '+flowLineCount+', arrows '+flowArrowCount+', relief '+productAudit.terrain.reliefM+' m');
     productAudit.focusNullValid=focusNullValid;
 
