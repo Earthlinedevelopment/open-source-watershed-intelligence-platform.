@@ -21,8 +21,8 @@ jobs:
           from pathlib import Path
           old="if(span<8){regionalAquiferSource='IGRAC overview withheld below continental scale';regionalAquiferBoundaryClass='no geometry published — continental overview is too coarse';recordRun('source_withheld',runToken,{sourceId:'igrac-whymap-overview',reason:'scale_below_continental',spanDegrees:span});return 0;}"
           new="""/* Regional country and basin searches may request actual source polygons at any scale.
-       Coarse WHYMAP extents are only screening context, never local aquifer boundaries. */
-            recordRun('source_query',runToken,{sourceId:'igrac-whymap-overview',spanDegrees:span,boundaryClass:'continental generalized extent — regional screening only'});"""
+                 Coarse WHYMAP extents are only screening context, never local aquifer boundaries. */
+                      recordRun('source_query',runToken,{sourceId:'igrac-whymap-overview',spanDegrees:span,boundaryClass:'continental generalized extent — regional screening only'});"""
           oldLabel="regionalAquiferBoundaryClass='regional aquifer-system context';"
           newLabel="regionalAquiferBoundaryClass='continental generalized aquifer-system extent — regional screening only; not a local boundary';"
           for filename in ['index.html','v2/index.html']:
