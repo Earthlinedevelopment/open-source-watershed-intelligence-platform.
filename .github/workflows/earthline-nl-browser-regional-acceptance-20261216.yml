@@ -45,6 +45,11 @@ jobs:
                   ),null,{timeout:180000,polling:750});
                   verdict='reached terminal diagnostic';
                 }catch(e){verdict='timeout '+String(e.message||e).slice(0,200);}
+                const contextReached=await page.waitForFunction(()=>{
+                  const x=window.EARTHLINE_REGIONAL_CONTEXT_16198;
+                  const y=window.EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216;
+                  return !!(x&&y&&String(x.runToken)===String(y.runToken));
+                },null,{timeout:35000,polling:700}).then(()=>true).catch(()=>false);
                 const state=await page.evaluate(()=>({
                   query:document.querySelector('#searchInput')?.value,
                   tier:document.documentElement.dataset.earthlineAnalysisTier,
@@ -52,9 +57,11 @@ jobs:
                   netherlandsSwales:window.EARTHLINE_NETHERLANDS_REGIONAL_SCREEN_20261215||null,
                   netherlandsFlows:window.EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216||null,
                   published:window.EARTHLINE_REGIONAL_NATIVE_PUBLICATION_16920||null,
-                  regionalError:window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970||null
+                  regionalError:window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970||null,
+                  context:window.EARTHLINE_REGIONAL_CONTEXT_16198||null,
+                  aquiferAudit:window.EARTHLINE_REGIONAL_AQUIFER_AUDIT_16126||null
                 }));
-                console.log('NETHERLANDS_BROWSER_RESULT',JSON.stringify({url,verdict,state,errors:errors.slice(0,8)}));
+                console.log('NETHERLANDS_BROWSER_RESULT',JSON.stringify({url,verdict,contextReached,state,errors:errors.slice(0,8)}));
                 await page.close();
                 if(!state.netherlandsFlows||!state.country?.countryRequest||state.netherlandsFlows.countryCode!=='nl')
                   throw Error('Netherlands country Regional output acceptance failed '+url);
