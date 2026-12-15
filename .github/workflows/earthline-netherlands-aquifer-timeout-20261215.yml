@@ -55,7 +55,7 @@ jobs:
           const fs=require('fs'),vm=require('vm');
           for(const f of ['index.html','v2/index.html']){
             const s=fs.readFileSync(f,'utf8');let n=0;
-            for(const x of s.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)){if(x[1].trim()){new vm.Script(x[1]);n++;}}
+            for(const x of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){if(x[1].trim()){new vm.Script(x[1]);n++;}}
             if(n<30)throw Error('Insufficient JS coverage '+f+' '+n);
             console.log('PASS:',f,n,'scripts');
           }
