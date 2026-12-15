@@ -1,0 +1,67 @@
+name: Earthline Netherlands Regional Run Analysis pointer repair
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-nl-regional-run-pointer-20261216.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Fix suggestion overlap intercepting Regional Run Analysis
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          old="    const menu=document.createElement('div');menu.id='earthlineSearchSuggestions15970';menu.setAttribute('role','listbox');document.body.appendChild(menu);"
+          new="    const menu=document.createElement('div');menu.id='earthlineSearchSuggestions15970';menu.setAttribute('role','listbox');document.body.appendChild(menu);\n    /* NL REGIONAL RUN BUTTON POINTER REPAIR 20261216.\n       Suggestions are positioned on document.body and can overlap Run Analysis.\n       Preserve suggestion selection outside the button, but never let an\n       overlapping suggestion steal a pointer intended for Run Analysis. */\n    const redirectCoveredRun20261216=e=>{\n      const button=document.getElementById('runBtn');\n      if(!button||!Number.isFinite(e.clientX)||!Number.isFinite(e.clientY))return;\n      const r=button.getBoundingClientRect();\n      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;\n      e.preventDefault();e.stopImmediatePropagation();\n      menu.classList.remove('open');\n      if(e.type==='pointerdown')button.click();\n    };\n    menu.addEventListener('pointerdown',redirectCoveredRun20261216,true);\n    menu.addEventListener('click',redirectCoveredRun20261216,true);"
+          for name in ['index.html','v2/index.html']:
+            p=Path(name);s=p.read_text(encoding='utf-8')
+            assert s.count(old)==1,(name,'search-suggestion insertion point changed')
+            assert 'NL REGIONAL RUN BUTTON POINTER REPAIR 20261216' not in s
+            p.write_text(s.replace(old,new,1),encoding='utf-8')
+            print('PATCHED',name)
+          PY
+      - name: Verify exact diff and all V1 V2 scripts
+        run: |
+          set -euo pipefail
+          git diff --check
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          old="    const menu=document.createElement('div');menu.id='earthlineSearchSuggestions15970';menu.setAttribute('role','listbox');document.body.appendChild(menu);"
+          new="    const menu=document.createElement('div');menu.id='earthlineSearchSuggestions15970';menu.setAttribute('role','listbox');document.body.appendChild(menu);\n    /* NL REGIONAL RUN BUTTON POINTER REPAIR 20261216.\n       Suggestions are positioned on document.body and can overlap Run Analysis.\n       Preserve suggestion selection outside the button, but never let an\n       overlapping suggestion steal a pointer intended for Run Analysis. */\n    const redirectCoveredRun20261216=e=>{\n      const button=document.getElementById('runBtn');\n      if(!button||!Number.isFinite(e.clientX)||!Number.isFinite(e.clientY))return;\n      const r=button.getBoundingClientRect();\n      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;\n      e.preventDefault();e.stopImmediatePropagation();\n      menu.classList.remove('open');\n      if(e.type==='pointerdown')button.click();\n    };\n    menu.addEventListener('pointerdown',redirectCoveredRun20261216,true);\n    menu.addEventListener('click',redirectCoveredRun20261216,true);"
+          paths=sorted(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines())
+          assert paths==['index.html','v2/index.html'],paths
+          for name in paths:
+            prior=subprocess.check_output(['git','show','HEAD:'+name],text=True)
+            actual=Path(name).read_text(encoding='utf-8')
+            assert prior.replace(old,new,1)==actual,(name,'unapproved diff')
+            assert prior.count('id="searchOrb"')==actual.count('id="searchOrb"')
+            assert actual.count('redirectCoveredRun20261216')==4
+          print('PASS exact two-file, zero-design-change search button interaction repair')
+          PY
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const f of ['index.html','v2/index.html']){
+            const s=fs.readFileSync(f,'utf8');let parsed=0;
+            for(const m of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){
+              if(m[1].trim()){new vm.Script(m[1]);parsed++;}
+            }
+            if(parsed<30)throw Error('Unexpected script count '+f+': '+parsed);
+            console.log('PASS',f,parsed,'inline scripts');
+          }
+          JS
+      - name: Publish guarded search interaction repair
+        run: |
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html v2/index.html
+          git commit -m 'fix: Run Analysis pointer reachability under search suggestions'
+          git push origin HEAD:pages-live
