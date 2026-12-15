@@ -119,4 +119,5 @@ const gaugeCompromised=rows.filter(r=>!r.gaugeRealismPass).map(r=>({target:r.tar
 const summary={at:new Date().toISOString(),batch:BATCH,url:URL,build:'EARTHLINE 16844',enginePass:failed.length===0,gaugeRealismPass:gaugeCompromised.length===0,failed,gaugeCompromised,rows};
 fs.writeFileSync(path.join(OUTDIR,'audit.json'),JSON.stringify(summary,null,2));
 console.log(JSON.stringify({batch:BATCH,enginePass:summary.enginePass,gaugeRealismPass:summary.gaugeRealismPass,failed,gaugeCompromised:gaugeCompromised.length,targets:rows.length}));
-if(failed.length) process.exitCode=1;
+// Fail acceptance if either hydrology/publication or gauge realism fails.
+if(failed.length || gaugeCompromised.length) process.exitCode=1;
