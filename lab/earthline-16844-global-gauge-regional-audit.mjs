@@ -100,9 +100,17 @@ for(const target of TARGETS){
   if(!snap.waterReady) failures.push('water sidecar');
   if(!(snap.waterPaths>0)) failures.push('water paths');
   if(snap.localFailed!==0) failures.push('local generation failures');
-  if(!Number.isFinite(snap.score)) failures.push('gauge score missing');
+  // Do not demand a numerical recharge score when the application explicitly
+  // withholds it because verified aquifer/soil inputs are unavailable.
+  // A missing score is otherwise a real failure. No hydrology or UI is changed.
+  const evidenceIncomplete=snap.mode==='regional-evidence-incomplete' &&
+    !Number.isFinite(snap.score) &&
+    !Number.isFinite(c.aquifer) && !Number.isFinite(c.soil) &&
+    /score is withheld pending evidence/i.test(snap.basis||'');
+  if(!Number.isFinite(snap.score) && !evidenceIncomplete) failures.push('gauge score missing');
 
   const review=[];
+  if(evidenceIncomplete) review.push('recharge score correctly withheld: unverified aquifer/soil evidence');
   if(snap.totalMs>13000&&snap.totalMs<=15000) review.push('runtime headroom <2s');
   if(snap.generated<100) review.push('low displayed corridor count');
   if(realism.length) review.push(...realism.map(x=>'gauge:'+x));
