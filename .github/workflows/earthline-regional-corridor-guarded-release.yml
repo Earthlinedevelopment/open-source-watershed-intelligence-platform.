@@ -1,0 +1,80 @@
+name: Earthline guarded regional corridor visibility repair
+on:
+  push:
+    branches: [repair/geocoder-fallback-20261214]
+    paths: ['.github/workflows/earthline-regional-corridor-guarded-release.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Preserve verified production parent
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "2044e83726851b8a91d4e61f43f06023e3afe0c7"
+          git fetch origin repair/geocoder-fallback-20261214
+          git show origin/repair/geocoder-fallback-20261214:lab/repair-regional-corridor-min-length-20261214.py > /tmp/earthline-display-fix.py
+          cp index.html /tmp/earthline-original.html
+      - name: Apply display-only threshold repair
+        run: |
+          python3 /tmp/earthline-display-fix.py index.html
+          git diff --check
+          python3 - <<'PY'
+          from pathlib import Path
+          old=Path('/tmp/earthline-original.html').read_text()
+          new=Path('index.html').read_text()
+          before="if(activeTier==='focus'?(pts.length<3||len<22):(pts.length<2||len<22))continue;"
+          after="if(activeTier==='focus'?(pts.length<3||len<22):(pts.length<2||len<10))continue;"
+          assert old.count(before)==1 and new==old.replace(before,after,1)
+          assert new.count('offlineCountry20261214')>=1
+          print('PASS: exact one-line visibility repair; Property threshold stays 22 px')
+          PY
+      - name: Validate all inline JavaScript
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          import subprocess
+          class Scripts(HTMLParser):
+              def __init__(self):super().__init__();self.inside=False;self.parts=[];self.current=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag=='script':
+                      a=dict(attrs);self.inside=not a.get('src') and a.get('type','').lower() not in ('application/json','application/ld+json');self.current=[]
+              def handle_data(self,data):
+                  if self.inside:self.current.append(data)
+              def handle_endtag(self,tag):
+                  if tag=='script' and self.inside:self.parts.append(''.join(self.current));self.inside=False
+          s=Scripts();s.feed(Path('index.html').read_text())
+          assert len(s.parts)==70
+          for i,code in enumerate(s.parts):
+              p=Path('/tmp/earthline-inline-'+str(i)+'.js');p.write_text(code)
+              r=subprocess.run(['node','--check',str(p)],capture_output=True,text=True)
+              if r.returncode:raise SystemExit(r.stderr)
+          print('PASS: all 70 inline scripts parse')
+          PY
+      - name: Publish one-line display repair
+        run: |
+          git config user.name "Earthline CI"
+          git config user.email "actions@users.noreply.github.com"
+          git add index.html
+          git commit -m "fix: restore regional swale lines omitted below 22px"
+          git push origin HEAD:pages-live
+      - name: Confirm public source propagation
+        run: |
+          set -euo pipefail
+          for n in 1 2 3 4 5 6; do
+            curl --fail --silent --show-error --location --max-time 20 "https://earthlinedevelopment.org/?earthline-swale-display=20261214" -o /tmp/earthline-served.html || true
+            if grep -Fq 'if(activeTier==='\''focus'\''?(pts.length<3||len<22):(pts.length<2||len<10))continue;' /tmp/earthline-served.html 2>/dev/null; then
+              echo "PASS: public HTML contains verified regional threshold repair"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Production source has not propagated"
+          exit 1
