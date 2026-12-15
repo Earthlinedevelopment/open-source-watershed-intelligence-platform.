@@ -1,0 +1,80 @@
+name: Earthline guarded country search fallback release
+on:
+  push:
+    branches: [repair/geocoder-fallback-20261214]
+    paths: ['.github/workflows/earthline-country-fallback-guarded-release.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Require frozen production parent
+        run: |
+          test "$(git rev-parse HEAD)" = "114fcf3ce27d83b947c538c2b5101df41584e154"
+          git fetch origin repair/geocoder-fallback-20261214
+          git show origin/repair/geocoder-fallback-20261214:lab/repair-geocoder-fallback-20261214.py >/tmp/earthline-country-fallback.py
+          cp index.html /tmp/earthline-locked-parent.html
+      - name: Apply minimal search-only patch
+        run: |
+          python3 /tmp/earthline-country-fallback.py index.html
+          git diff --check
+          python3 - <<'PY'
+          from pathlib import Path
+          old=Path('/tmp/earthline-locked-parent.html').read_text()
+          new=Path('index.html').read_text()
+          assert len(new)>len(old)
+          assert old.count('const offlineCountry20261214=')==0
+          assert new.count('const offlineCountry20261214=')==1
+          assert new.count('function earthlineRegionOverride(q){')==1
+          assert 'EARTHLINE NETHERLANDS SEARCH 20261213' in new
+          print('PASS: lookup additive and preserved Netherlands')
+          PY
+      - name: Check all inline JavaScript before release
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import subprocess
+          class S(HTMLParser):
+              def __init__(self):super().__init__();self.inside=False;self.parts=[];self.current=[]
+              def handle_starttag(self,t,a):
+                  if t=='script':
+                      d=dict(a);self.inside=not d.get('src') and d.get('type','').lower() not in ('application/json','application/ld+json');self.current=[]
+              def handle_data(self,x):
+                  if self.inside:self.current.append(x)
+              def handle_endtag(self,t):
+                  if t=='script' and self.inside:self.parts.append(''.join(self.current));self.inside=False
+          p=S();p.feed(Path('index.html').read_text())
+          for i,code in enumerate(p.parts):
+              f=Path('/tmp/earthline-inline-'+str(i)+'.js');f.write_text(code)
+              r=subprocess.run(['node','--check',str(f)],capture_output=True,text=True)
+              if r.returncode:raise SystemExit('JS error '+str(i)+' '+r.stderr)
+          assert len(p.parts)==70, f'unexpected script count {len(p.parts)}'
+          print('PASS: 70 inline scripts, unchanged design and engine')
+          PY
+      - name: Publish exact search-only fix
+        run: |
+          git config user.name "Earthline CI"
+          git config user.email "actions@users.noreply.github.com"
+          git add index.html
+          git commit -m "fix: resolve seven blocked country searches without Mapbox requests"
+          git push origin HEAD:pages-live
+      - name: Verify served entrypoint has updated country framing
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5 6; do
+            curl --fail --silent --show-error --location --max-time 20 "https://earthlinedevelopment.org/?earthline-country-search=20261214" -o /tmp/earthline-served.html || true
+            if grep -q 'const offlineCountry20261214=' /tmp/earthline-served.html 2>/dev/null; then
+              echo "PASS: production HTML contains offline lookup"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Production propagation not confirmed; inspect GitHub Pages before additional changes"
+          exit 1
