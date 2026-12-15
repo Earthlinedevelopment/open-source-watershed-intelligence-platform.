@@ -38,7 +38,7 @@ jobs:
             try:
               request=urllib.request.Request(url,headers={'User-Agent':'Earthline-Deployment-Verification/1.0','Cache-Control':'no-cache'})
               with urllib.request.urlopen(request,timeout=18) as r:
-                prefix=r.read(65536).decode('utf-8','replace')
+                prefix=r.read(8*1024*1024).decode('utf-8','replace')
                 status=r.status; final=r.url
               valid=status==200 and '<html' in prefix.lower() and ('earthline' in prefix.lower())
               print(('PASS' if valid else 'FAIL'),url,'status',status,'final',final,'Earthline HTML',valid)
