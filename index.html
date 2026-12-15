@@ -31047,7 +31047,9 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
 
   async function loadIGRACAquifers(b,runToken){
     const span=Math.max(Math.abs(b[2]-b[0]),Math.abs(b[3]-b[1]));
-    if(span<8){regionalAquiferSource='IGRAC overview withheld below continental scale';regionalAquiferBoundaryClass='no geometry published — continental overview is too coarse';recordRun('source_withheld',runToken,{sourceId:'igrac-whymap-overview',reason:'scale_below_continental',spanDegrees:span});return 0;}
+    /* Regional country and basin searches may request actual source polygons at any scale.
+       Coarse WHYMAP extents are only screening context, never local aquifer boundaries. */
+            recordRun('source_query',runToken,{sourceId:'igrac-whymap-overview',spanDegrees:span,boundaryClass:'continental generalized extent — regional screening only'});
     const p=new URLSearchParams({service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:'geonode:sourcedatafig2',outputFormat:'application/json',srsName:'EPSG:4326',bbox:b.join(',')+',EPSG:4326'}),ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),20000);
     try{
       const r=await fetch(AQUIFER_WFS+'?'+p.toString(),{mode:'cors',cache:'force-cache',signal:ctl.signal});
@@ -31055,7 +31057,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
       const j=await r.json();if(!j.features)throw new Error('IGRAC WFS returned no feature collection');
       if(!guardedSetGeo(runToken,map(),IDS.aquifer,j,'igrac-whymap-continental-overview'))return 0;
       regionalAquiferSource='IGRAC global aquifer systems';
-      regionalAquiferBoundaryClass='regional aquifer-system context';
+      regionalAquiferBoundaryClass='continental generalized aquifer-system extent — regional screening only; not a local boundary';
       window.EARTHLINE_REGIONAL_AQUIFER_AUDIT_16126={source:regionalAquiferSource,bounds:b,features:j.features.length,transport:'wfs',boundaryClass:regionalAquiferBoundaryClass,loadedAt:new Date().toISOString()};
       return j.features.length;
     }finally{clearTimeout(timer);}
