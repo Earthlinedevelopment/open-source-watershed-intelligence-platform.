@@ -36900,7 +36900,8 @@ ${finalSourcesPage16864(data)}
       }
       try{if(m.getLayer?.('el-live-aquifer-fill-15970'))m.setPaintProperty('el-live-aquifer-fill-15970','fill-opacity',.40)}catch(_){}
       try{if(m.getLayer?.('el-live-aquifer-line-15970'))m.setPaintProperty('el-live-aquifer-line-15970','line-opacity',.94)}catch(_){}
-      try{if(m.getLayer?.('el-live-aquifer-label-15970'))m.setLayoutProperty('el-live-aquifer-label-15970','visibility','none')}catch(_){}
+      /* Regional groundwater labels are not gated by wetlands/no-build exclusions. */
+      try{if(m.getLayer?.('el-live-aquifer-label-15970'))m.setLayoutProperty('el-live-aquifer-label-15970','visibility',(src?._data?.features?.length||aquiferCache?.features?.length)?'visible':'none')}catch(_){}
     }
     for(const id of ['el-live-groundwater-layer-15970','el-live-grace-groundwater-layer-15970','el-live-aquifer-raster-layer-15970']){
       try{if(m.getLayer?.(id))m.setPaintProperty(id,'raster-opacity',0)}catch(_){}
