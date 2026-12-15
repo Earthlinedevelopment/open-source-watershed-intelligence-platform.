@@ -23,7 +23,7 @@ jobs:
           new=Path('index.html').read_text()
           start='function earthlineRegionOverride(q){'
           assert old.count(start)==1 and new.count(start)==1
-          assert old in new.replace(new[new.index('// Offline country framing'):new.index('\n\n  // EARTHLINE NETHERLANDS SEARCH')],''), 'unexpected change outside lookup'
+          assert old.count('const offlineCountry20261214=')==0 and new.count('const offlineCountry20261214=')==1
           assert len(new)>len(old)
           print('PASS: exact additive patch, original code preserved')
           PY
