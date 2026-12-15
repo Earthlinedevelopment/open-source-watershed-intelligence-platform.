@@ -32089,9 +32089,11 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
           landValidity16584.failureReason="land-validity produced zero valid land cells";
           window.EARTHLINE_LAND_VALIDITY_16584=landValidity16584;
           validityGrid16584=null;
+          if(String(loc&&loc.countryCode||'').toLowerCase()==='nl')throw new Error('Netherlands bioswale screening withheld: verified land-validity mask unavailable. No unmasked placement permitted.');
           hy=await hydrology(dem,null);
         }
       }else{
+        if(String(loc&&loc.countryCode||'').toLowerCase()==='nl')throw new Error('Netherlands bioswale screening withheld: land/water exclusion data unavailable. No unmasked placement permitted.');
         hy=await hydrology(dem,null);
       }
     }
