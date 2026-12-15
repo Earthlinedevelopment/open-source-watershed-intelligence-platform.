@@ -1,0 +1,69 @@
+name: Earthline Netherlands aquifer completion timeout repair 20261215
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-netherlands-aquifer-timeout-20261215.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Repair optional aquifer completion budget without blocking regional core
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          old="withTimeout(loadAquifers(b,runToken,optionalBoundary16565),2400,'aquifer context')"
+          new="withTimeout(loadAquifers(b,runToken,optionalBoundary16565),22000,'aquifer context')"
+          for filename in ['index.html','v2/index.html']:
+              p=Path(filename)
+              s=p.read_text(encoding='utf-8')
+              assert s.count(old)==1, (filename,'expected exact budget')
+              assert 'setTimeout(()=>{finishContext16198();},0);' in s, 'optional context must remain asynchronous'
+              assert "if(!isCurrentRun(runToken))return;" in s, 'run ownership guard missing'
+              assert "if(!propertyOwnsDisplay16726)" in s, 'property display guard missing'
+              assert "async function loadIGRACAquifers(b,runToken)" in s, 'aquifer source missing'
+              s=s.replace(old,new,1)
+              assert s.count(new)==1
+              p.write_text(s,encoding='utf-8')
+              print(filename,'country-scale groundwater query can now finish its configured 20-second source timeout')
+          PY
+      - name: Check precise diff, JS syntax, approved map UI
+        run: |
+          set -euo pipefail
+          git diff --check
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          old="withTimeout(loadAquifers(b,runToken,optionalBoundary16565),2400,'aquifer context')"
+          new="withTimeout(loadAquifers(b,runToken,optionalBoundary16565),22000,'aquifer context')"
+          paths=['index.html','v2/index.html']
+          assert sorted(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines())==paths
+          for p in paths:
+              before=subprocess.check_output(['git','show','HEAD:'+p],text=True)
+              after=Path(p).read_text()
+              assert before.replace(old,new,1)==after, 'unexpected scope '+p
+              assert 'id="searchOrb"' in after
+          PY
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const f of ['index.html','v2/index.html']){
+            const s=fs.readFileSync(f,'utf8');let n=0;
+            for(const x of s.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)){if(x[1].trim()){new vm.Script(x[1]);n++;}}
+            if(n<30)throw Error('Insufficient JS coverage '+f+' '+n);
+            console.log('PASS:',f,n,'scripts');
+          }
+          JS
+      - name: Publish approved two-entrypoint timing fix
+        run: |
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html v2/index.html
+          git commit -m 'fix: allow Netherlands regional aquifer lookup to complete independently'
+          git push origin HEAD:pages-live
