@@ -34,7 +34,9 @@ jobs:
                 await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000});
                 await page.locator('#searchInput').waitFor({state:'visible',timeout:30000});
                 await page.locator('#searchInput').fill('netherlands country');
-                await page.locator('#runBtn').click();
+                const runRect=await page.locator('#runBtn').boundingBox();
+                if(!runRect)throw Error('Run Analysis button not visible');
+                await page.mouse.click(runRect.x+runRect.width/2,runRect.y+runRect.height/2);
                 let verdict='timeout';
                 try{
                   await page.waitForFunction(()=>!!(
