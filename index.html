@@ -8615,9 +8615,21 @@ async function geocodeMapbox(q,myGen=M.searchGen){
   const exactRegion=earthlineRegionOverride(q);
   if(exactRegion)return exactRegion;
   const url="https://api.mapbox.com/geocoding/v5/mapbox.places/"+encodeURIComponent(earthlinePlaceLookupQuery16541(q))+".json?limit=10&language=en&access_token="+MAPBOX_TOKEN;
-  const r=await fetch(url);
-  if(earthlineIsStale(myGen))return null;
-  if(!r.ok)throw new Error("geocode failed");
+  // EARTHLINE-GEOCODE-RETRY-20261214: retry transient failures only.
+  // Preserve exact query, feature selection, location framing, and scientific model.
+  let r=null;
+  for(let attempt=0;attempt<3;attempt++){
+    try{r=await fetch(url);}catch(e){
+      if(attempt===2)throw e;
+      await new Promise(done=>setTimeout(done,650*(attempt+1)));
+      continue;
+    }
+    if(earthlineIsStale(myGen))return null;
+    if(r.ok)break;
+    if(![429,502,503,504].includes(r.status)||attempt===2)
+      throw new Error("geocode failed ("+r.status+")");
+    await new Promise(done=>setTimeout(done,650*(attempt+1)));
+  }
   const j=await r.json();
   if(earthlineIsStale(myGen))return null;
   if(!j.features||!j.features.length)return null;
