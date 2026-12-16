@@ -88,7 +88,7 @@ jobs:
           const fs=require('fs'),vm=require('vm');
           for(const f of ['index.html','v2/index.html']){
             const s=fs.readFileSync(f,'utf8');let n=0;
-            for(const match of s.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)){
+            for(const match of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){
               if(match[1].trim()){new vm.Script(match[1]);n++;}
             }
             if(n<30)throw Error('inline JavaScript count unexpectedly low '+f+': '+n);
