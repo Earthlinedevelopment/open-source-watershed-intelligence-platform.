@@ -84,8 +84,8 @@ for(const target of TARGETS){
   if(snap.mode==='regional-model-fallback') realism.push('regional-model-fallback');
   if(c.aquifer===45) realism.push('fixed-aquifer-45');
   if(c.soil===55) realism.push('fixed-soil-55');
-  if(Number.isFinite(cl.multiplier)&&cl.multiplier<0.999&&Number(snap.rainfallIn)>=45) realism.push('high-rainfall-penalty');
-  if(Number.isFinite(cl.multiplier)&&cl.multiplier>1.001) realism.push('dryness-boost');
+  if(Number.isFinite(snap.score)&&Number.isFinite(cl.multiplier)&&cl.multiplier<0.999&&Number(snap.rainfallIn)>=45) realism.push('high-rainfall-penalty');
+  if(Number.isFinite(snap.score)&&Number.isFinite(cl.multiplier)&&cl.multiplier>1.001) realism.push('dryness-boost');
   if(Number.isFinite(climateDelta)&&Math.abs(climateDelta)>=4) realism.push(`climate-shift-${climateDelta>0?'plus':'minus'}${Math.abs(climateDelta)}`);
   if(Number.isFinite(snap.gaugePct)&&Number.isFinite(snap.score)&&Math.abs(snap.gaugePct-snap.score)>0.51) realism.push('gauge-display-score-mismatch');
 
@@ -100,11 +100,19 @@ for(const target of TARGETS){
   if(!snap.waterReady) failures.push('water sidecar');
   if(!(snap.waterPaths>0)) failures.push('water paths');
   if(snap.localFailed!==0) failures.push('local generation failures');
-  if(!Number.isFinite(snap.score)) failures.push('gauge score missing');
+  // An explicitly evidence-incomplete Regional run MUST withhold a numeric recharge score.
+  // Keep missing-score failure for all other modes, and reject fabricated values here.
+  const evidenceIncomplete=snap.mode==='regional-evidence-incomplete'&&
+    !Number.isFinite(c.aquifer)&&!Number.isFinite(c.soil)&&
+    /withheld pending evidence/i.test(snap.basis);
+  if(evidenceIncomplete&&Number.isFinite(snap.score)) failures.push('unsupported gauge score published');
+  if(!evidenceIncomplete&&!Number.isFinite(snap.score)) failures.push('gauge score missing');
+  if(evidenceIncomplete&&Number.isFinite(snap.gaugePct)&&snap.gaugePct!==0) failures.push('unsupported gauge number displayed');
 
   const review=[];
   if(snap.totalMs>13000&&snap.totalMs<=15000) review.push('runtime headroom <2s');
   if(snap.generated<100) review.push('low displayed corridor count');
+  if(evidenceIncomplete) review.push('recharge score appropriately withheld: aquifer/soil evidence incomplete');
   if(realism.length) review.push(...realism.map(x=>'gauge:'+x));
   if((snap.contextFailures||[]).length) review.push(...snap.contextFailures.map(x=>'context:'+x));
 
