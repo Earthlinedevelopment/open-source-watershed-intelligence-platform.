@@ -33254,8 +33254,40 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
         );
         if(!propertyOwnsDisplay16726){
           publishDisplayedRun16151(enriched16198);
-          try{
-            if(typeof window.earthlineReconcilePanel16188==='function')
+/* Netherlands late-context publication, 2026-12-16.
+   Terrain products are committed before the independent IGRAC WFS
+   finishes. Rebind only this run's verified source once it arrives,
+   under the existing Regional display owner. No new geometry, UI,
+   physics, or property-mode changes. */
+if(!focusMode&&/^(?:(?:country|nation) of )?(?:the )?(?:netherlands|nederland|nederlanden|holland)(?: (?:country|nation|europe))?$/i.test(String(q||'').trim().replace(/\s+/g,' '))){
+  const aqAuditNL=window.EARTHLINE_ACCEPTED_REGIONAL_AQUIFER_AUDIT_16373;
+  const aqGeoNL=window.EARTHLINE_ACCEPTED_REGIONAL_AQUIFER_GEOJSON_16373;
+  if(aqAuditNL&&String(aqAuditNL.runToken)===String(runToken)&&
+     aqGeoNL&&Array.isArray(aqGeoNL.features)&&aqGeoNL.features.length>0&&isCurrentRun(runToken)){
+    ensureLayers();
+    if(!guardedSetGeo(runToken,m,IDS.aquifer,aqGeoNL,'nl-regional-aquifer-late-context-20261216'))
+      return;
+    for(const id of [IDS.aquiferFill,IDS.aquiferLine]){
+      if(m.getLayer(id)){
+        m.setLayoutProperty(id,'visibility','visible');
+        m.moveLayer(id);
+      }
+    }
+    const pubNL=window.EARTHLINE_REGIONAL_NATIVE_PUBLICATION_16920;
+    if(pubNL&&String(pubNL.runToken)===String(runToken))
+      pubNL.aquifers=aqGeoNL.features.length;
+    window.EARTHLINE_NL_AQUIFER_REBIND_20261216={
+      runToken,features:aqGeoNL.features.length,
+      source:window.EARTHLINE_REGIONAL_AQUIFER_AUDIT_16126?.source||'IGRAC regional aquifer screening',
+      rule:'source verified; continental screening boundaries only, not property delineations',
+      at:new Date().toISOString()
+    };
+    recordRun('nl_late_aquifer_published',runToken,window.EARTHLINE_NL_AQUIFER_REBIND_20261216);
+    m.triggerRepaint&&m.triggerRepaint();
+  }
+}
+try{
+  if(typeof window.earthlineReconcilePanel16188==='function')
               window.earthlineReconcilePanel16188();
           }catch(_){}
         }
