@@ -69,7 +69,7 @@ jobs:
           const fs=require('fs'),vm=require('vm');
           for(const file of ['index.html','v2/index.html']){
             const html=fs.readFileSync(file,'utf8');let n=0;
-            for(const m of html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)){
+            for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){
               if(m[1].trim()){new vm.Script(m[1]);n++;}
             }
             if(n<30)throw Error('Unexpected inline script count '+file+': '+n);
