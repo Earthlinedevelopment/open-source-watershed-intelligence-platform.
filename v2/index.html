@@ -33254,6 +33254,23 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
         );
         if(!propertyOwnsDisplay16726){
           publishDisplayedRun16151(enriched16198);
+/* NL contour labels: prevent dense 0m/20m/40m collision at country zoom.
+   Restore existing behavior for all other regional searches. */
+try{
+  if(m&&m.getLayer(IDS.contourLabel)){
+    const nlLabels20261216=Boolean(nlRegionalScreen20261215);
+    m.setLayoutProperty(IDS.contourLabel,'text-allow-overlap',!nlLabels20261216);
+    m.setLayoutProperty(IDS.contourLabel,'text-ignore-placement',!nlLabels20261216);
+    m.setLayoutProperty(IDS.contourLabel,'text-padding',nlLabels20261216?14:1);
+    m.setLayoutProperty(IDS.contourLabel,'text-size',
+      nlLabels20261216?10:['interpolate',['linear'],['zoom'],4,13,7,15,10,18]);
+    window.EARTHLINE_NL_LABEL_COLLISION_FIX_20261216={
+      runToken,active:nlLabels20261216,
+      layer:IDS.contourLabel,collisionAvoidance:nlLabels20261216};
+  }
+}catch(labelError20261216){
+  recordRun('netherlands_contour_collision_layout_error',runToken,String(labelError20261216));
+}
 /* Netherlands late-context publication, 2026-12-16.
    Terrain products are committed before the independent IGRAC WFS
    finishes. Rebind only this run's verified source once it arrives,
