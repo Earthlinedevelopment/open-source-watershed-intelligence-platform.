@@ -1,0 +1,85 @@
+name: Netherlands contour-label collision repair
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-nl-contour-label-collision-20261216.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Patch Netherlands-only regional contour labeling in both entrypoints
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          anchor='          publishDisplayedRun16151(enriched16198);'
+          add="""          publishDisplayedRun16151(enriched16198);
+          /* NL contour labels: prevent dense 0m/20m/40m collision at country zoom.
+             Restore existing behavior for all other regional searches. */
+          try{
+            if(m&&m.getLayer(IDS.contourLabel)){
+              const nlLabels20261216=Boolean(nlRegionalScreen20261215);
+              m.setLayoutProperty(IDS.contourLabel,'text-allow-overlap',!nlLabels20261216);
+              m.setLayoutProperty(IDS.contourLabel,'text-ignore-placement',!nlLabels20261216);
+              m.setLayoutProperty(IDS.contourLabel,'text-padding',nlLabels20261216?14:1);
+              m.setLayoutProperty(IDS.contourLabel,'text-size',
+                nlLabels20261216?10:['interpolate',['linear'],['zoom'],4,13,7,15,10,18]);
+              window.EARTHLINE_NL_LABEL_COLLISION_FIX_20261216={
+                runToken,active:nlLabels20261216,
+                layer:IDS.contourLabel,collisionAvoidance:nlLabels20261216};
+            }
+          }catch(labelError20261216){
+            recordRun('netherlands_contour_collision_layout_error',runToken,String(labelError20261216));
+          }"""
+          for name in ['index.html','v2/index.html']:
+            p=Path(name)
+            before=p.read_text(encoding='utf-8')
+            assert before.count(anchor)==1,(name,'expected anchor not unique')
+            assert 'EARTHLINE_NL_LABEL_COLLISION_FIX_20261216' not in before,(name,'already patched')
+            assert 'const nlRegionalScreen20261215=' in before,(name,'NL guard missing')
+            after=before.replace(anchor,add,1)
+            assert after.count('id="searchOrb"')==before.count('id="searchOrb"')==1
+            p.write_text(after,encoding='utf-8')
+            print('PATCHED',name)
+          PY
+      - name: Check scope and parse all inline JavaScript
+        run: |
+          set -euo pipefail
+          git diff --check
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          paths=sorted(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines())
+          assert paths==['index.html','v2/index.html'],paths
+          for path in paths:
+            s=Path(path).read_text(encoding='utf-8')
+            assert s.count('EARTHLINE_NL_LABEL_COLLISION_FIX_20261216')==1
+            assert s.count('publishDisplayedRun16151(enriched16198);')==1
+            assert s.count('text-allow-overlap\',!nlLabels20261216')==1
+            print('PASS',path)
+          PY
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const file of ['index.html','v2/index.html']){
+            const html=fs.readFileSync(file,'utf8');let n=0;
+            for(const m of html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)){
+              if(m[1].trim()){new vm.Script(m[1]);n++;}
+            }
+            if(n<30)throw Error('Unexpected inline script count '+file+': '+n);
+            console.log('PASS syntax',file,n);
+          }
+          JS
+      - name: Publish validated changes to pages-live
+        run: |
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html v2/index.html
+          git commit -m 'fix: Netherlands country contour labels avoid collision'
+          git push origin HEAD:pages-live
