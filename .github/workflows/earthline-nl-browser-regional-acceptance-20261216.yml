@@ -56,6 +56,7 @@ jobs:
                   country:window.EARTHLINE_COUNTRY_HANDOFF_AUDIT_16845||null,
                   netherlandsSwales:window.EARTHLINE_NETHERLANDS_REGIONAL_SCREEN_20261215||null,
                   netherlandsFlows:window.EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216||null,
+                  aquiferRebind:window.EARTHLINE_NL_AQUIFER_REBIND_20261216||null,
                   published:window.EARTHLINE_REGIONAL_NATIVE_PUBLICATION_16920||null,
                   regionalError:window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970||null,
                   context:window.EARTHLINE_REGIONAL_CONTEXT_16198||null,
@@ -66,6 +67,9 @@ jobs:
                 if(!state.netherlandsFlows||!state.country?.countryRequest||state.netherlandsFlows.countryCode!=='nl')
                   throw Error('Netherlands country Regional output acceptance failed '+url);
                 if(state.regionalError)throw Error('Netherlands runtime reported a failure '+url);
+                if(!contextReached||!state.aquiferRebind||state.aquiferRebind.features<1||
+                   String(state.aquiferRebind.runToken)!==String(state.netherlandsFlows.runToken)||
+                   state.published?.aquifers<1)throw Error('Netherlands aquifer late publication not confirmed '+url);
               }
             }finally{await browser.close();}
           })().catch(e=>{console.error('BROWSER_ACCEPTANCE_FAILURE',String(e&&e.stack||e));process.exitCode=1;});
