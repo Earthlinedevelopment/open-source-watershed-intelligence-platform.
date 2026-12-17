@@ -1,0 +1,69 @@
+name: Earthline Netherlands guidance lifecycle repair
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-nl-guidance-lifecycle-20261217.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Remove stale Netherlands popup on next analysis
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          anchor='  function run15786(ev){'
+          replacement='  function run15786(ev){\n    /* Netherlands guidance belongs only to its completed analysis. */\n    try{document.getElementById("earthline-nl-guidance")?.remove();}catch(_nlGuidanceCleanupError){}'
+          for name in ('index.html','v2/index.html'):
+              p=Path(name)
+              s=p.read_text(encoding='utf-8')
+              assert s.count(anchor)==1,(name,'run owner mismatch')
+              assert s.count("box.id='earthline-nl-guidance'")==1,(name,'approved guidance mismatch')
+              assert '/* Netherlands guidance belongs only to its completed analysis. */' not in s,(name,'already applied')
+              p.write_text(s.replace(anchor,replacement,1),encoding='utf-8')
+              print('PATCHED',name)
+          PY
+      - name: Check strict scope and JavaScript syntax
+        run: |
+          set -euo pipefail
+          git diff --check
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          changed=sorted(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines())
+          assert changed==['index.html','v2/index.html'],changed
+          replacement='  function run15786(ev){\n    /* Netherlands guidance belongs only to its completed analysis. */\n    try{document.getElementById("earthline-nl-guidance")?.remove();}catch(_nlGuidanceCleanupError){}'
+          for name in changed:
+              old=subprocess.check_output(['git','show','HEAD:'+name],text=True)
+              new=Path(name).read_text(encoding='utf-8')
+              assert new==old.replace('  function run15786(ev){',replacement,1)
+              assert new.count("box.id='earthline-nl-guidance'")==1
+              assert new.count('EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216')==old.count('EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216')
+              assert new.count('id="searchOrb"')==old.count('id="searchOrb"')
+              print('SCOPE PASS',name)
+          PY
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const path of ['index.html','v2/index.html']){
+            const s=fs.readFileSync(path,'utf8');let n=0;
+            for(const m of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){
+              if(m[1].trim()){new vm.Script(m[1]);n++;}
+            }
+            if(n<30)throw Error('Unexpected inline script count: '+n);
+            console.log('SYNTAX PASS',path,n);
+          }
+          JS
+      - name: Deploy validated scope to GitHub Pages
+        run: |
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html v2/index.html
+          git commit -m 'fix: retire stale Netherlands guidance on next analysis'
+          git push origin HEAD:pages-live
