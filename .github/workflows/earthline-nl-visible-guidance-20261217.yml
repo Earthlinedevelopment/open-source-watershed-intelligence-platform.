@@ -1,0 +1,85 @@
+name: Earthline Netherlands visible groundwork guidance
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-nl-visible-guidance-20261217.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Add approved Netherlands-only guidance to V1 and V2
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          anchor="      recordRun('netherlands_lowland_screen',runToken,nlScreenAudit20261215);"
+          addition="""
+      /* Netherlands-only approved groundwork guidance; no changes to the hydrology. */
+      try {
+        document.getElementById('earthline-nl-guidance')?.remove();
+        const box=document.createElement('aside');
+        box.id='earthline-nl-guidance';
+        box.setAttribute('role','status');
+        box.style.cssText='position:fixed;z-index:2147480000;right:16px;bottom:20px;max-width:min(370px,calc(100vw - 32px));box-sizing:border-box;background:#f6f5ee;color:#19372e;border:1px solid #a6a889;border-left:4px solid #4a785e;border-radius:9px;padding:14px 38px 14px 16px;box-shadow:0 5px 22px rgba(0,0,0,.23);font:14px/1.45 "Noto Sans",Arial,sans-serif;';
+        const title=document.createElement('strong');
+        title.textContent='Netherlands: lowland groundwork guidance';
+        title.style.cssText='display:block;margin-bottom:7px;';
+        const body=document.createElement('div');
+        body.textContent='Bioswales are not optimal in all Dutch lowland and polder areas. Consider a living-dike or managed-water system where site conditions support it. Upland bioswale opportunities are preliminary and require professional verification.';
+        const close=document.createElement('button');
+        close.type='button';close.textContent='×';close.setAttribute('aria-label','Close Netherlands guidance');
+        close.style.cssText='position:absolute;right:8px;top:5px;border:0;background:transparent;color:inherit;cursor:pointer;font-size:24px;line-height:1;padding:3px 7px;';
+        close.addEventListener('click',()=>box.remove());
+        box.append(title,body,close);document.body.appendChild(box);
+      } catch(_guidanceError) {}
+"""
+          for path in ['index.html','v2/index.html']:
+            p=Path(path)
+            s=p.read_text(encoding='utf-8')
+            assert s.count(anchor)==1,(path,'anchor mismatch',s.count(anchor))
+            assert 'earthline-nl-guidance' not in s,(path,'already modified')
+            s=s.replace(anchor,anchor+addition,1)
+            p.write_text(s,encoding='utf-8')
+            print('PATCHED',path)
+          PY
+      - name: Verify exact scope and JavaScript syntax
+        run: |
+          set -euo pipefail
+          git diff --check
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          changed=sorted(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines())
+          assert changed==['index.html','v2/index.html'],changed
+          for f in changed:
+            old=subprocess.check_output(['git','show','HEAD:'+f],text=True)
+            new=Path(f).read_text(encoding='utf-8')
+            assert new.count('earthline-nl-guidance')==2
+            assert new.count('id="searchOrb"')==old.count('id="searchOrb"')
+            assert new.count('EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216')==old.count('EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216')
+          PY
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const path of ['index.html','v2/index.html']){
+            const s=fs.readFileSync(path,'utf8');let n=0;
+            for(const m of s.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)){
+              if(m[1].trim()){new vm.Script(m[1]);n++;}
+            }
+            if(n<30)throw new Error('Unexpected inline script count: '+n);
+            console.log('PASS',path,n,'inline scripts');
+          }
+          JS
+      - name: Deploy validated changes to GitHub Pages
+        run: |
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html v2/index.html
+          git commit -m 'fix: show approved Netherlands living-dike guidance on map'
+          git push origin HEAD:pages-live
