@@ -399,3 +399,33 @@ body:has(#earthlineSwalesPage16125.open) #earthlineLaunchMerch16872{
   window.addEventListener('pageshow',()=>setTimeout(collapse,0),{passive:true});
   window.EARTHLINE_PHONE_MAP_VISIBILITY_20261128={collapse,phone,version:'2026-11-29',observer};
 })();
+
+
+/* EARTHLINE NL SVG LABEL DENSITY 20261216 */
+(function(){
+  'use strict';
+  // Presentation-only: the native Mapbox collision repair does not govern
+  // independently rendered SVG elevation labels. Keep swale A/B labels intact.
+  const root=document.documentElement;
+  function sync(){
+    const audit=window.EARTHLINE_NETHERLANDS_REGIONAL_SCREEN_20261215;
+    const displayed=window.EARTHLINE_DISPLAYED_RUN_16151||
+      window.EARTHLINE_DISPLAYED_RUN_16149||
+      window.EARTHLINE_DISPLAYED_RUN_16147;
+    const match=!!(audit&&displayed&&
+      String(audit.runToken)===String(displayed.runToken||'')&&
+      String(displayed.tier||displayed.mode||'regional').toLowerCase()==='regional');
+    if(match)root.setAttribute('data-earthline-nl-svg-labels','compact');
+    else root.removeAttribute('data-earthline-nl-svg-labels');
+    window.EARTHLINE_NL_SVG_LABEL_DENSITY_20261216={
+      active:match,runToken:match?String(audit.runToken):null};
+  }
+  const style=document.createElement('style');
+  style.id='earthline-nl-svg-elevation-density-20261216';
+  style.textContent='html[data-earthline-nl-svg-labels="compact"] #earthlineRegionalVectorOverlay16020 [data-layer="always-visible-labels"] > g:not([data-swale-grade]):nth-child(n+9){display:none!important}';
+  document.head.appendChild(style);
+  document.addEventListener('earthline:analysis-start',()=>{
+    root.removeAttribute('data-earthline-nl-svg-labels');
+  },{passive:true});
+  document.addEventListener('earthline:analysis-complete',sync,{passive:true});
+})();
