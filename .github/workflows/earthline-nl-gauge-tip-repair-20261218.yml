@@ -29,10 +29,12 @@ jobs:
               "function currentScore(){const m=model(),rs=regionalSummary(),d=displayed(),t=tier(),regional=/^(regional|region|statewide)$/.test(t);let v=NaN;if(regional&&d&&d.recharge&&d.recharge.score!=null&&Number.isFinite(Number(d.recharge.score)))v=Number(d.recharge.score);else if(regional&&rs&&rs.rechargeScore!=null&&Number.isFinite(Number(rs.rechargeScore)))v=Number(rs.rechargeScore);else if(!regional&&m&&m.rechargeStats)v=Number(m.rechargeStats.modeledPotentialPct);return clamp(v)}"
             )
           ]
+          v2before="function currentScore(){const m=model(),rs=regionalSummary(),d=displayed(),t=tier(),regional=/^(regional|region|statewide)$/.test(t);let v=NaN;if(regional&&d&&d.recharge&&Number.isFinite(Number(d.recharge.score)))v=Number(d.recharge.score);else if(regional&&rs&&Number.isFinite(Number(rs.rechargeScore)))v=Number(rs.rechargeScore);else if(!regional&&m&&m.rechargeStats)v=Number(m.rechargeStats.modeledPotentialPct);return clamp(v)}"
           for path in ['index.html','v2/index.html']:
             p=Path(path)
             src=p.read_text(encoding='utf-8')
-            for before,after in patches:
+            current_patches=patches if path=='index.html' else [patches[0],(v2before,patches[1][1])]
+            for before,after in current_patches:
               assert src.count(before)==1,(path,'missing or duplicated correction anchor',before[:70],src.count(before))
               src=src.replace(before,after,1)
             p.write_text(src,encoding='utf-8')
