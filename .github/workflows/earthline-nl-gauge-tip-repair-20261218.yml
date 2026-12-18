@@ -1,0 +1,75 @@
+name: Earthline Netherlands gauge and map unclutter repair
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/earthline-nl-gauge-tip-repair-20261218.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Apply two controlled Netherlands presentation corrections
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          patches=[
+            (
+              "function maybeShowCorridorTip16248(){if(corridorTipSeen16248())return false;",
+              "function maybeShowCorridorTip16248(){if(corridorTipSeen16248())return false;/* NL country screen already presents location evidence; omit the obstructive tutorial. */if(/^(?:(?:country|nation) of )?(?:the )?(?:netherlands|nederland|nederlanden|holland)(?: (?:country|nation|europe))?$/i.test(String(document.getElementById('searchInput')?.value||'').trim().replace(/\\s+/g,' '))){document.getElementById('earthlineCorridorTip16248')?.classList.remove('open');return false;}"
+            ),
+            (
+              "function currentScore(){const m=model(),rs=regionalSummary(),d=displayed(),t=tier(),regional=/^(regional|region|statewide)$/.test(t);let v=NaN;if(regional&&d&&d.recharge){if(d.recharge.score!=null&&Number.isFinite(Number(d.recharge.score)))v=Number(d.recharge.score);}else if(regional&&rs&&rs.rechargeScore!=null&&Number.isFinite(Number(rs.rechargeScore)))v=Number(rs.rechargeScore);else if(!regional&&m&&m.rechargeStats)v=Number(m.rechargeStats.modeledPotentialPct);return clamp(v)}",
+              "function currentScore(){const m=model(),rs=regionalSummary(),d=displayed(),t=tier(),regional=/^(regional|region|statewide)$/.test(t);let v=NaN;if(regional&&d&&d.recharge&&d.recharge.score!=null&&Number.isFinite(Number(d.recharge.score)))v=Number(d.recharge.score);else if(regional&&rs&&rs.rechargeScore!=null&&Number.isFinite(Number(rs.rechargeScore)))v=Number(rs.rechargeScore);else if(!regional&&m&&m.rechargeStats)v=Number(m.rechargeStats.modeledPotentialPct);return clamp(v)}"
+            )
+          ]
+          for path in ['index.html','v2/index.html']:
+            p=Path(path)
+            src=p.read_text(encoding='utf-8')
+            for before,after in patches:
+              assert src.count(before)==1,(path,'missing or duplicated correction anchor',before[:70],src.count(before))
+              src=src.replace(before,after,1)
+            p.write_text(src,encoding='utf-8')
+            print('PATCHED',path)
+          PY
+      - name: Fail closed on unapproved changes or syntax errors
+        run: |
+          set -euo pipefail
+          git diff --check
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          files=sorted(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines())
+          assert files==['index.html','v2/index.html'],files
+          for f in files:
+            before=subprocess.check_output(['git','show','HEAD:'+f],text=True)
+            after=Path(f).read_text(encoding='utf-8')
+            assert len(after)>5_000_000
+            assert after.count('NL country screen already presents location evidence')==1
+            assert before.count('id="searchOrb"')==after.count('id="searchOrb"')
+            assert before.count('EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216')==after.count('EARTHLINE_NETHERLANDS_FLOW_SCREEN_20261216')
+            assert before.count("box.id='earthline-nl-guidance'")==after.count("box.id='earthline-nl-guidance'")
+            print('SCOPE PASS',f)
+          PY
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const path of ['index.html','v2/index.html']){
+            const html=fs.readFileSync(path,'utf8');let n=0;
+            for(const m of html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi))if(m[1].trim()){new vm.Script(m[1]);n++;}
+            if(n<30)throw Error('Unexpected script count '+path+' '+n);
+            console.log('JS PASS',path,n);
+          }
+          JS
+      - name: Publish checked V1 and V2 corrections
+        run: |
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html v2/index.html
+          git commit -m 'fix: Netherlands gauge fallback and unobstructed Regional map'
+          git push origin HEAD:pages-live
