@@ -280,6 +280,8 @@
         card.style.visibility='visible';
       };
       let removed=false;
+      // Bubble-phase only: never intercept Search, Regional analysis or map pointer input.
+      const closeOutside=ev=>{if(!card.contains(ev.target))remove();};
       const remove=()=>{
         if(removed)return;
         removed=true;
@@ -287,6 +289,10 @@
         m.off?.('movestart',remove);
         m.off?.('resize',position);
         window.removeEventListener?.('resize',position);
+        window.removeEventListener('hashchange',remove);
+        window.removeEventListener('popstate',remove);
+        window.removeEventListener('pagehide',remove);
+        document.removeEventListener('click',closeOutside,false);
         card.remove();
         if(earthlineElderVisiblePopup20261130?.remove===remove)earthlineElderVisiblePopup20261130=null;
       };
@@ -297,6 +303,11 @@
       m.on?.('movestart',remove);
       m.on?.('resize',position);
       window.addEventListener?.('resize',position);
+      window.addEventListener('hashchange',remove);
+      window.addEventListener('popstate',remove);
+      window.addEventListener('pagehide',remove);
+      // Delay registration so the click opening this popup does not instantly close it.
+      setTimeout(()=>{if(!removed)document.addEventListener('click',closeOutside,false);},0);
       window.EARTHLINE_ELDER_POPUP_LAST_17097={state:'opened',at:new Date().toISOString()};
       return true;
     }catch(err){
@@ -418,7 +429,6 @@
     el.innerHTML='<b style="color:#254d31">ELDER TREE EVIDENCE</b><br>'+esc(summary.evidenceLabel)+
       (summary.meanConfidence!=null?'<br>Mean candidate confidence: <b>'+esc(summary.meanConfidence)+'%</b>':'')+
       '<br><span style="color:#68756b">Displayed candidate counts are the approved thinned map subset; the high-recall structural pool remains the evidence-count owner. Elder Tree Confidence is a local structural-evidence percentile, not probability of age. Elder Trees have zero weight in Recharge Potential.</span>'+
-      (summary.sources?.length?'<br><span style="color:#68756b">Source: '+summary.sources.map(esc).join(' · ')+'</span>':'')+
       (summary.coverageKnown&&summary.partial?'<br><span style="color:#7c6240">Counts reflect current Earthline Elder Tree coverage, not a complete natural-population census.</span>':'')+
       (!summary.coverageKnown?'<br><span style="color:#7c6240">No Elder Tree count is reported because this area has not yet been processed into the current Elder V2 evidence coverage.</span>':'');
     return true;
@@ -435,7 +445,6 @@
     el.innerHTML='<b>Elder Tree evidence</b><br>'+esc(summary.evidenceLabel)+
       (summary.meanConfidence!=null?' · mean candidate confidence '+esc(summary.meanConfidence)+'%':'')+
       '<br><span style="font-size:10.5px">Displayed candidate counts are the approved thinned map subset; the high-recall structural pool remains the evidence-count owner. Elder Tree Confidence is a local structural-evidence percentile, not probability of age or ancient/veteran status.</span>'+
-      (summary.sources?.length?'<br><span style="font-size:10.5px">Source: '+summary.sources.map(esc).join(' · ')+'</span>':'')+
       (summary.partial?'<br><span style="font-size:10.5px">Current Earthline coverage is partial; this is not a complete tree census.</span>':'');
     return true;
   }

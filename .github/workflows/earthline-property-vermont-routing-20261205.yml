@@ -1,0 +1,30 @@
+name: Earthline repair non-Vermont Property boundary routing
+on:
+  push:
+    branches: [pages-live]
+    paths:
+      - scripts/repair-property-vermont-routing-20261205.py
+      - .github/workflows/earthline-property-vermont-routing-20261205.yml
+permissions:
+  contents: write
+jobs:
+  validate-and-apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Patch one Vermont-only Property boundary gate and parse all inline scripts
+        run: python3 scripts/repair-property-vermont-routing-20261205.py
+      - name: Verify only production HTML changed
+        run: |
+          git diff --check
+          test "$(git diff --name-only)" = "index.html"
+      - name: Promote verified narrow repair to pages-live
+        run: |
+          git config user.name "Earthline test bot"
+          git config user.email "earthline-test@users.noreply.github.com"
+          git add index.html
+          git commit -m "fix(property): route non-Vermont sites without Vermont boundary network dependency"
+          git push origin HEAD:pages-live
