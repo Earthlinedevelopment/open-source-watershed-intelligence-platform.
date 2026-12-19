@@ -1,0 +1,93 @@
+name: nl-model-build
+on:
+  push:
+    branches: [repair/nl-regional-check-20261219b]
+    paths: [.github/workflows/nl-model-build.yml]
+permissions: {contents: read}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q pyproj
+          python3 - <<'PY'
+          from pathlib import Path
+          import requests,re,json,math,time
+          from pyproj import Transformer
+          from requests.adapters import HTTPAdapter
+          from urllib3.util.retry import Retry
+          s=requests.Session()
+          s.mount('https://',HTTPAdapter(max_retries=Retry(total=3,backoff_factor=1,status_forcelist=[429,500,502,503,504])))
+          towns=[]
+          for offset in range(0,5000,100):
+              r=s.get('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free',params={'fq':'type:woonplaats','q':'*:*','rows':100,'start':offset,'fl':'woonplaatsnaam,centroide_ll,provincienaam,gemeentenaam'},timeout=25)
+              r.raise_for_status()
+              a=r.json()['response']
+              for row in a['docs']:
+                  x,y=map(float,row['centroide_ll'][6:-1].split())
+                  towns.append([row['woonplaatsnaam'],row['provincienaam'],row['gemeentenaam'],x,y])
+              if len(towns)>=a['numFound']:break
+          assert len(towns)==a['numFound'] and len(towns)>2400
+          assert len(set(map(tuple,towns)))==len(towns)
+          print('TOWNS',len(towns),[v for v in towns if v[0] in ['Amsterdam','Rotterdam',"'s-Gravenhage"]],flush=True)
+          t=Transformer.from_crs(28992,4326,always_xy=True)
+          data={}
+          for n in range(0,132,22):
+              url=f'https://www.dinodata.nl/opendap/REGIS/REGIS.nc.ascii?kD[{n}:1:{n+21}][0:50:3249][0:50:2799]'
+              r=s.get(url,timeout=120)
+              r.raise_for_status()
+              lines=r.text.splitlines()
+              print('GRID',n,len(lines),lines[1][:120],lines[2][:110],flush=True)
+              assert lines[1].startswith('kD.x, 0, 5000, 10000')
+              assert len(lines)==2+65*22
+              for line in lines[2:]:
+                  head,*values=line.split(', ')
+                  unit,y=re.search(r'kD.layer="([^"]+)"\]\[kD.y=(\d+)\]',head).groups()
+                  assert len(values)==56
+                  for i,v in enumerate(values):
+                      if 0<float(v)<1e7:
+                          xy=(i*5000,int(y))
+                          if xy not in data:
+                              x,yll=t.transform(*xy)
+                              data[xy]=[round(x,6),round(yll,6),unit,float(v)]
+          assert len(data)>900
+          print('REGIS',len(data),list(data.values())[:3])
+          Path('nl-data.json').write_text(json.dumps(dict(towns=towns,samples=list(data.values())),separators=(',',':')))
+          blob=Path('nl-data.json').read_text().replace('<',r'\u003c')
+          edits=json.loads(r'''[["  async function resolveSearch(q){","  const nlData20261219=__DATA__;\n  // PDOK Locatieserver BAG woonplaatsen. These extents are regional search windows only.\n  function resolveDutchTown20261219(q){\n    const norm=v=>String(v||'').normalize('NFC').toLowerCase().trim().replace(/\\s+/g,' ');\n    const parts=norm(q).replace(/ (?:city|place)$/,'').split(/\\s*,\\s*/);\n    const explicit=/^(netherlands|the netherlands|nederland|nl)$/.test(parts.at(-1))&&parts.length>1;\n    if(explicit)parts.pop();\n    if(!explicit&&!/^(amsterdam|rotterdam|utrecht|eindhoven|groningen|the hague|den haag|maastricht|zwolle|apeldoorn|leeuwarden|middelburg|arnhem|enschede|lelystad|assen)$/.test(parts[0]))return null;\n    if(parts.length>3)return null;\n    if(['the hague','den haag'].includes(parts[0]))parts[0]=\"'s-gravenhage\";\n    const matches=nlData20261219.towns.filter(([name,province,municipality])=>norm(name)===parts[0]&&parts.slice(1).every(x=>[norm(province),norm(municipality)].includes(x)));\n    if(matches.length!==1)return null;\n    const [name,province,municipality,lng,lat]=matches[0];\n    return {name,fullName:[name,municipality,province,'Netherlands'].join(', '),countryCode:'nl',sub:province+', Netherlands',q,placeType:'place',lng,lat,bbox:[lng-.25,lat-.16,lng+.25,lat+.16],planning:true,zoomHint:9,acres:0,source:'PDOK BAG woonplaats'};\n  }\n  async function resolveSearch(q){"],["    if(preset){const loc=Object.assign({},preset,{query:q});","    const town=resolveDutchTown20261219(q);\n    if(town){if(s){s.loc=town;s.appliedSearchText=q;s.centerLng=town.lng;s.centerLat=town.lat;s.viewZoom=town.zoomHint;}return town;}\n    if(preset){const loc=Object.assign({},preset,{query:q});"],["audit.message=\"Verified U.S. aquifer boundary data is not available for this country.\";","audit.message=M.loc?.countryCode==='nl'?'Dutch groundwater context uses TNO REGIS II and PDOK.':\"Verified U.S. aquifer boundary data is not available for this country.\";"],["return loadDutchGroundwater20261218(runToken);","return loadDutchGroundwater20261218(runToken,b);"],["async function loadDutchGroundwater20261218(runToken){","async function loadDutchGroundwater20261218(runToken,b){"],["    const bases=[\n      'https://service.pdok.nl","    // TNO Geological Survey of the Netherlands REGIS II, https://www.dinodata.nl/opendap/REGIS/REGIS.nc.html\n    // First positive model kD in layer order per 5 km sample. No interpolation or recharge inference.\n    const units=nlData20261219.samples.filter(([x,y])=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]);\n    const regisId='earthline-nl-regis-samples';\n    const geo={type:'FeatureCollection',features:units.map(([x,y,unit,kd])=>({type:'Feature',geometry:{type:'Point',coordinates:[x,y]},properties:{unit,kd,label:'REGIS II · '+unit+'\\n'+Number(kd.toPrecision(3))+' m²/d'}}))};\n    if(mm.getSource(regisId))mm.getSource(regisId).setData(geo);\n    else mm.addSource(regisId,{type:'geojson',data:geo});\n    if(!mm.getLayer(regisId))mm.addLayer({id:regisId,type:'symbol',source:regisId,\n      layout:{'text-field':['get','label'],'text-size':11,'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],'text-padding':['interpolate',['linear'],['zoom'],5,64,8,34,11,10],'text-allow-overlap':false},\n      paint:{'text-color':'#ffe1a1','text-halo-color':'#09202d','text-halo-width':1.8}});\n    mm.setLayoutProperty(regisId,'visibility','visible');\n    window.EARTHLINE_REGIS_20261219={runToken,count:units.length};\n    regionalAquiferSource='TNO Geological Survey of the Netherlands · REGIS II';\n    regionalAquiferBoundaryClass='Regional model samples at 5 km spacing · first positive layer transmissivity (m²/day) · no local boundary inferred';\n    const bases=[\n      'https://service.pdok.nl"],["regionalAquiferSource='PDOK / Informatiehuis Water — Dutch KRW groundwater bodies';","regionalAquiferSource+=' + PDOK / Informatiehuis Water — Dutch KRW groundwater bodies';"],["regionalAquiferBoundaryClass='official groundwater management bodies; not geological aquifer boundaries';","regionalAquiferBoundaryClass+=' · PDOK polygons show groundwater management bodies only';"],["    const nlVisible=nlCurrent","    try{if(m.getLayer('earthline-nl-regis-samples'))m.setLayoutProperty('earthline-nl-regis-samples','visibility',nlCurrent&&!propertyActive&&window.EARTHLINE_REGIS_20261219?.runToken===nlOwner?'visible':'none')}catch(_){}\n    const nlVisible=nlCurrent"],["    window.EARTHLINE_NL_SOURCE_OWNER_20261219=null;","    window.EARTHLINE_NL_SOURCE_OWNER_20261219=null;\n    try{if(m?.getLayer('earthline-nl-regis-samples'))m.setLayoutProperty('earthline-nl-regis-samples','visibility','none')}catch(_){}"],["rasterFallback:false,status:context.contextComplete?'complete-or-unavailable':'loading independently'","rasterFallback:false,status:context.contextComplete?(window.EARTHLINE_REGIS_20261219?.runToken===runToken?(window.EARTHLINE_REGIS_20261219.count?'REGIS II model samples available':'No REGIS II sample in view'):'complete-or-unavailable'):'loading independently'"]]''')
+          for file in ['index.html','v2/index.html']:
+              p=Path(file)
+              html=p.read_text()
+              for old,new in edits:
+                  assert html.count(old)==1,old
+                  html=html.replace(old,new.replace('__DATA__',blob))
+              p.write_text(html)
+              assert html.count('id="searchOrb"')==1
+          
+          PY
+          node - <<'JS'
+          const vm=require('vm'),fs=require('fs'),assert=require('assert');
+          for(const file of ['index.html','v2/index.html']){
+            const s=fs.readFileSync(file,'utf8');
+            for(const m of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())new vm.Script(m[1]);
+            const ctx={};vm.runInNewContext(s.slice(s.indexOf('  const nlData20261219='),s.indexOf('  async function resolveSearch(q)'))+';this.rows=nlData20261219.towns;',ctx);
+            let matched=0,ambiguous=0;
+            for(const [name,province,municipality,x,y] of ctx.rows){
+              const l=ctx.resolveDutchTown20261219([name,province,municipality,'Netherlands'].join(', '));
+              if(!l){ambiguous++;continue}
+              assert(l.lng===x&&l.lat===y&&l.countryCode==='nl'); matched++;
+            }
+            assert(matched>=2490);
+            for(const q of ['Amsterdam','Rotterdam, Netherlands','The Hague','Utrecht','Groningen'])assert(ctx.resolveDutchTown20261219(q),q);
+            for(const q of ['Amsterdam, NY','Paris','Netherlands','Rotterdam, USA'])assert(!ctx.resolveDutchTown20261219(q));
+            console.log('VALIDATED',file,matched,ambiguous);
+          }
+          JS
+          git diff --check
+          git config user.name "Earthline CI"
+          git config user.email "actions@users.noreply.github.com"
+          git add index.html v2/index.html
+          git commit -m "Resolve Dutch BAG towns and map TNO REGIS II sampled aquifer transmissivity"
+          git push origin HEAD:repair/nl-regional-check-20261219b
