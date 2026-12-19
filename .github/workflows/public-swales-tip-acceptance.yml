@@ -1,0 +1,27 @@
+name: Earthline public Swales Explained popup suppression check
+on:
+  push:
+    branches: [audit/swales-popups-live-20261219]
+    paths: [.github/workflows/public-swales-tip-acceptance.yml]
+permissions: {contents: read, pages: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check GitHub Pages build and public HTML markers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import requests,os
+          headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'}
+          api='https://api.github.com/repos/Earthlinedevelopment/open-source-watershed-intelligence-platform./pages/builds/latest'
+          r=requests.get(api,headers=headers,timeout=20); print('BUILD',r.status_code)
+          if r.ok:print('LATEST', {k:r.json().get(k) for k in ('status','commit','updated_at')})
+          v=requests.get('https://earthlinedevelopment.org/',params={'verify_popup':'20261219-fe7da76'},timeout=30,headers={'Cache-Control':'no-cache'})
+          print('PUBLIC',v.status_code,'BYTES',len(v.content),'FINAL',v.url)
+          for m in ['earthline-swales-map-popup-suppression-20261219','earthline-nl-groundwater-name-labels-20261219','earthline-la-stormwater-case-20261219']:
+            print('MARKER',m,m in v.text)
+          assert v.ok and all(m in v.text for m in ['earthline-swales-map-popup-suppression-20261219','earthline-nl-groundwater-name-labels-20261219','earthline-la-stormwater-case-20261219'])
+          print('PASS: LIVE HTML CONTAINS ALL THREE FIXES')
+          PY
