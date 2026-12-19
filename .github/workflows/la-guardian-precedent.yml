@@ -1,0 +1,44 @@
+name: Insert LA Guardian precedent into existing Bioswales Explained cards
+on:
+  push:
+    branches:
+      - repair/la-guardian-precedent-20261219
+    paths:
+      - .github/workflows/la-guardian-precedent.yml
+      - scripts/add_la_groundwater_precedent_20261219.py
+permissions:
+  contents: write
+jobs:
+  insert-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Insert one sourced LA card
+        run: python3 scripts/add_la_groundwater_precedent_20261219.py
+      - name: Verify source text and inline JS
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,subprocess,tempfile
+          h=Path('index.html').read_text(encoding='utf-8')
+          assert h.count('earthline-la-stormwater-case-20261219')==1
+          assert h.count('https://www.theguardian.com/environment/2026/dec/18/los-angeles-el-nino-rain-water')==1
+          assert h.count('earthlineSuccessfulSystems16149')>=1
+          assert h.count('async function loadDutchGroundwater20261218')==1
+          script=re.findall(r'<script\b[^>]*>(.*?)</script\s*>',h,flags=re.I|re.S)
+          targets=[s for s in script if 'earthline-la-stormwater-case-20261219' in s]
+          assert len(targets)==1,f'expected one script owning LA card, got {len(targets)}'
+          with tempfile.NamedTemporaryFile(mode='w',suffix='.js',encoding='utf-8') as f:
+            f.write(targets[0]);f.flush()
+            subprocess.run(['node','--check',f.name],check=True)
+          print('PASS: LA source, existing precedents, Dutch source preserved; JS parsed')
+          PY
+      - name: Commit checked index.html
+        run: |
+          git config user.name "earthline-repair-bot"
+          git config user.email "earthline-repair-bot@users.noreply.github.com"
+          git add index.html
+          git commit -m "Cite Los Angeles stormwater recharge project within Bioswales Explained precedents"
+          git push origin HEAD:repair/la-guardian-precedent-20261219
