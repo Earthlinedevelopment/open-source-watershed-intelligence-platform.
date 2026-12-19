@@ -1,0 +1,28 @@
+name: Inspect Earthline public publishing status
+on:
+  push:
+    branches: [repair/netherlands-groundwater-labels-20261219]
+    paths: [.github/workflows/earthline-pages-state.yml]
+permissions:
+  contents: read
+  pages: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect configured publishing branch and latest build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os,requests
+          repo='Earthlinedevelopment/open-source-watershed-intelligence-platform.'
+          for path in ['/pages','/pages/builds/latest']:
+            r=requests.get('https://api.github.com/repos/'+repo+path,
+              headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+os.environ['GH_TOKEN']},timeout=20)
+            print('API',path,r.status_code)
+            if r.ok:
+              j=r.json()
+              print({k:j.get(k) for k in ['status','build_type','html_url','cname','source','updated_at','commit','created_at'] if k in j})
+            else: print(r.text[:300])
+          PY
