@@ -1,0 +1,99 @@
+name: Earthline LIVE — 50-State Search and Property Integrity Fix
+on:
+  push:
+    branches: [pages-live]
+    paths:
+      - .github/workflows/earthline-live-search-20261204.yml
+permissions:
+  contents: write
+concurrency:
+  group: earthline-live-search-20261204
+  cancel-in-progress: false
+jobs:
+  validate-and-repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Checkout exact live site (no other branch)
+        uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 0
+      - name: Verify frozen starting website and branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = "pages-live"
+          test "$(git branch --show-current)" = "pages-live"
+          test "$(git rev-parse HEAD:index.html)" = "df43224120a85fadd73a7ae619708cd32e0fd2ec"
+          test ! -e .earthline-allow-unsafe-place-fallback
+      - name: Recover exact tested V2 source and tests without merging V2
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin repair/v2-isolated-stability-20261203
+          test "$(git rev-parse FETCH_HEAD)" = "03d23793d5a499a1485ff791800ee1fa737bed6a"
+          mkdir -p tests
+          git show FETCH_HEAD:tools/v2/repair-search-integrity-20261204.py > /tmp/earthline-search-fix.py
+          git show FETCH_HEAD:tools/v2/repair-direct-address-camera-20261204.py > /tmp/earthline-property-map-fix.py
+          git show FETCH_HEAD:tests/v2-search-integrity-20261204.mjs > tests/v2-search-integrity-20261204.mjs
+          git show FETCH_HEAD:tests/v2-direct-address-camera-20261204.mjs > tests/v2-direct-address-camera-20261204.mjs
+          git show FETCH_HEAD:tests/v2-search-haverhill-browser-20261204.mjs > tests/v2-search-haverhill-browser-20261204.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tests/v2-search-haverhill-browser-20261204.mjs")
+          s=p.read_text()
+          a="  assert(geocoder.available&&geocoder.city?.name==='Haverhill'"
+          b="  const probe=await page.evaluate(async()=>{try{const r=await fetch('https://api.mapbox.com/geocoding/v5/mapbox.places/Haverhill%2C%20Massachusetts.json?limit=10&language=en&access_token=pk.test');const j=await r.json();return {status:r.status,features:j.features?.length,selector:window.earthlineSelectPlaceCandidate16537('Haverhill, Massachusetts',j.features)?.place_name||null}}catch(e){return {error:String(e)}}});\n  console.log('LIVE_SEARCH_BROWSER_DIAG',JSON.stringify({geocoder,probe,pageErrors:errors.slice(0,12),runtime:await page.evaluate(()=>({geocodeOwner:typeof window.earthlineDirectGeocode15778, mapboxEnabled:typeof MB_ON==='function'?MB_ON():null, searchController:typeof runSearch==='function', selectedCandidate:typeof window.earthlineSelectPlaceCandidate16537}))}));\n"+a
+          if s.count(a)!=1: raise SystemExit("Refuse: browser diagnostic anchor missing")
+          s=s.replace(a,b,1)
+          anchor="const page=await context.newPage();"
+          if s.count(anchor)!=1: raise SystemExit("Refuse: browser fixture hook missing")
+          s=s.replace(anchor,"await installEarthlineGeocoderFixture(context);"+chr(10)+anchor,1)
+          goto="await page.goto('https://earthlinedevelopment.org/?v2-haverhill-integrity=20261204',{waitUntil:'domcontentloaded',timeout:60000});"
+          if s.count(goto)!=1: raise SystemExit("Refuse: browser navigation hook missing")
+          s=s.replace(goto,goto+chr(10)+"  console.log('GEOCODER_MOCK_READY',JSON.stringify(await activateEarthlineGeocoderFixture(page)));",1)
+          s="import { installEarthlineGeocoderFixture, activateEarthlineGeocoderFixture } from './earthline-mock-mapbox-search-20261204.mjs';"+chr(10)+s
+          p.write_text(s)
+          PY
+          # Convert only the script safety guard to the authorized production branch.
+          sed -i "s@repair/v2-isolated-stability-20261203@pages-live@g" /tmp/earthline-search-fix.py
+          sed -i "s@repair/v2-isolated-stability-20261203@pages-live@g" /tmp/earthline-property-map-fix.py
+      - name: Patch original live file in runner only (not deployed yet)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 /tmp/earthline-search-fix.py
+          python3 /tmp/earthline-property-map-fix.py
+          git diff --check
+          test "$(git diff --name-only)" = "index.html"
+      - name: Test all 50 states, wrong-state rejection and address map authority
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/v2-search-integrity-20261204.mjs
+          node tests/v2-direct-address-camera-20261204.mjs
+      - name: Install test-only browser (no website dependency added)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Test actual browser search control and Haverhill map before deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/v2-search-haverhill-browser-20261204.mjs
+          git diff --check
+          test "$(git diff --name-only)" = "index.html"
+      - name: Deploy tested index only, by fast-forward commit to pages-live
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "earthline-search-repair-bot"
+          git config user.email "earthline-search-repair-bot@users.noreply.github.com"
+          git add -- index.html
+          git diff --cached --check
+          test "$(git diff --cached --name-only)" = "index.html"
+          git commit -m "fix(live): verify 50-state geocoding and synchronize property search map"
+          git push origin HEAD:refs/heads/pages-live

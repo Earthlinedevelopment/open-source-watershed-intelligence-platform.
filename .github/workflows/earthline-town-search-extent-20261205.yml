@@ -1,0 +1,35 @@
+name: Earthline Haverhill City Search regional frame candidate
+on:
+  push:
+    branches: [repair/town-search-regional-extent-20261205]
+    paths:
+      - .github/workflows/earthline-town-search-extent-20261205.yml
+      - scripts/repair-town-search-extent-20261205.py
+      - tests/town-search-regional-extent-20261205.mjs
+permissions:
+  contents: write
+jobs:
+  patch-and-test-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Checkout candidate branch only
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Apply bounded City Search extent patch and parse all inline JavaScript
+        run: python3 scripts/repair-town-search-extent-20261205.py
+      - name: Test Haverhill center and unchanged state, Focus, country extents
+        run: node tests/town-search-regional-extent-20261205.mjs
+      - name: Check minimal scope
+        run: |
+          git diff --check
+          test "$(git diff --name-only)" = "index.html"
+          git diff --stat -- index.html
+      - name: Commit candidate only (never pages-live)
+        run: |
+          git config user.name "Earthline test bot"
+          git config user.email "earthline-test@users.noreply.github.com"
+          git add index.html
+          git commit -m "fix(city search): fit unbounded cities to 70 km Regional context"
+          git push origin HEAD:repair/town-search-regional-extent-20261205
