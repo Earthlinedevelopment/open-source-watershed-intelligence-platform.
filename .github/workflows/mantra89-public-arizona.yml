@@ -27,14 +27,14 @@ jobs:
           set -e
           for i in $(seq 1 18); do
             status=$(curl -Ls --max-time 20 -H 'Cache-Control: no-cache' -o /tmp/earthline_live.html -w '%{http_code}' "https://earthlinedevelopment.org/?m89_publish=${GITHUB_SHA}_${i}" || true)
-            if [ "$status" = "200" ] && grep -Fq 'rawLatM89' /tmp/earthline_live.html; then
-              echo 'Verified corrected state-boundary code on public origin'
+            if [ "$status" = "200" ] && grep -Fq 'EARTHLINE_PROPERTY_BOUNDARY_ROUTING_20261205' /tmp/earthline_live.html; then
+              echo 'Verified corrected non-Vermont Property routing on public origin'
               exit 0
             fi
-            echo "Public origin has not served current fix yet (HTTP $status, attempt $i)"
+            echo "Public origin has not served current routing fix yet (HTTP $status, attempt $i)"
             sleep 10
           done
-          echo 'Public homepage did not serve corrected boundary owner'
+          echo 'Public homepage did not serve corrected routing owner'
           exit 1
       - name: Install Chromium
         run: |
@@ -52,6 +52,6 @@ jobs:
         if: always()
         run: |
           if [ '${{ steps.publication.outcome }}' != 'success' ]; then
-            echo 'FAIL CLOSED: Public origin did not serve the required Arizona boundary fix; browser diagnostics do not override provenance.'
+            echo 'FAIL CLOSED: Public origin did not serve the required Property routing fix; browser diagnostics do not override provenance.'
             exit 1
           fi
