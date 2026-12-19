@@ -1,0 +1,44 @@
+name: Netherlands limited repair and syntax verification
+on:
+  push:
+    branches:
+      - repair/netherlands-pdok-tabs-20261218
+    paths:
+      - .github/workflows/netherlands-repair.yml
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          fetch-depth: 1
+      - name: Apply exact two-scope repair
+        run: python3 scripts/patch_netherlands_20261218.py
+      - name: Check modified JavaScript syntax and required assertions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,subprocess,tempfile
+          h=Path('index.html').read_text(encoding='utf-8')
+          assert h.count('async function loadDutchGroundwater20261218')==1
+          assert h.count('NL country screen already presents')==0
+          assert h.count('https://service.pdok.nl/ihw/gebiedsbeheer/krw-grondwaterlichamen/wms/v1_0')==1
+          scripts=re.findall(r'<script\b[^>]*>(.*?)</script\s*>',h,flags=re.I|re.S)
+          targets=[s for s in scripts if 'async function loadDutchGroundwater20261218' in s or 'function maybeShowCorridorTip16248' in s]
+          assert len(targets)==2,f'expected 2 changed inline scripts, got {len(targets)}'
+          for i,s in enumerate(targets):
+              with tempfile.NamedTemporaryFile(mode='w',suffix='.js',encoding='utf-8') as f:
+                  f.write(s);f.flush()
+                  subprocess.run(['node','--check',f.name],check=True)
+          print('Validated two changed inline scripts')
+          PY
+      - name: Commit only index.html to repair branch
+        run: |
+          git config user.name "earthline-repair-bot"
+          git config user.email "earthline-repair-bot@users.noreply.github.com"
+          git add index.html
+          git commit -m "Netherlands Dutch groundwater map and regional corridor explanation"
+          git push origin HEAD:repair/netherlands-pdok-tabs-20261218
