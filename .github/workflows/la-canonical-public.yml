@@ -1,0 +1,28 @@
+name: Verify public canonical Los Angeles case and Swales popup fix
+on:
+  push:
+    branches: [audit/la-canonical-public-20261219]
+    paths: [.github/workflows/la-canonical-public.yml]
+permissions: {contents: read, pages: read}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compare Pages deployment and public content
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import requests,os
+          repo='Earthlinedevelopment/open-source-watershed-intelligence-platform.'
+          api='https://api.github.com/repos/'+repo+'/pages/builds/latest'
+          r=requests.get(api,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']},timeout=20)
+          j=r.json()
+          print('PAGES',r.status_code,{k:j.get(k) for k in ['status','commit','updated_at']})
+          v=requests.get('https://earthlinedevelopment.org/',params={'check':'canonical-la-2896cf4'},headers={'Cache-Control':'no-cache'},timeout=30)
+          needed=['earthline-la-stormwater-visible-20261219','earthline-swales-map-popup-suppression-20261219','earthline-nl-groundwater-name-labels-20261219']
+          print('LIVE',v.status_code,'length',len(v.content))
+          for x in needed: print('FOUND',x,x in v.text)
+          assert v.ok and all(x in v.text for x in needed),'One or more live content markers not published'
+          print('PASS: Public HTML contains all three fixes')
+          PY
