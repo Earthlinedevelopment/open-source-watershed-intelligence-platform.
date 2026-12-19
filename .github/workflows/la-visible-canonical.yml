@@ -2,7 +2,7 @@ name: Make LA citation visible in canonical Swales Explained section
 on:
   push:
     branches: [repair/la-visible-canonical-precedent-20261219]
-    paths: [.github/workflows/la-visible-canonical.yml]
+    paths: [.github/workflows/la-visible-canonical.yml, scripts/insert_la_in_rendered_swales_20261219.py]
 permissions: {contents: write}
 jobs:
   check-and-commit:
@@ -18,7 +18,7 @@ jobs:
           from pathlib import Path
           import re,subprocess,tempfile
           s=Path('index.html').read_text(encoding='utf-8')
-          assert s.count('earthline-la-stormwater-visible-20261219')==1
+          assert s.count('earthline-la-stormwater-visible-20261219')==2
           assert s.count('earthline-la-stormwater-case-20261219')==1
           assert s.count('earthline-swales-map-popup-suppression-20261219')==1
           assert s.count('earthline-nl-groundwater-name-labels-20261219')>=1
