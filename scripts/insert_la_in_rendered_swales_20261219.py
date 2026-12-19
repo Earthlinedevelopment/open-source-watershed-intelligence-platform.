@@ -18,7 +18,7 @@ new="""              precedent.querySelectorAll('h3').forEach(h=>{if(String(h.te
               precedentBlock=precedent.outerHTML;precedent.remove()"""
 assert s.count(old)==1,'Canonical precedent insertion location is not unique'
 s=s.replace(old,new)
-assert s.count("earthline-la-stormwater-visible-20261219")==1
+assert s.count("earthline-la-stormwater-visible-20261219")==2
 assert s.count("earthline-la-stormwater-case-20261219")==1
 assert s.count("earthline-swales-map-popup-suppression-20261219")==1
 assert s.count("earthline-nl-groundwater-name-labels-20261219")>=1
