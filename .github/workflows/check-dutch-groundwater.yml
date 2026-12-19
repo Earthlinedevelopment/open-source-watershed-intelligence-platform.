@@ -38,7 +38,7 @@ jobs:
               with urllib.request.urlopen(base+'?'+urllib.parse.urlencode(params),timeout=20) as response:
                 png=response.read()
                 content_type=response.headers.get('content-type','')
-              assert png.startswith(b'\\x89PNG\\r\\n\\x1a\\n'),f'Expected PNG, got {content_type}: {png[:120]!r}'
+              assert png[:8]==bytes([137,80,78,71,13,10,26,10]),f'Expected PNG, got {content_type}: {png[:120]!r}'
               assert len(png)>1000,f'Unexpectedly small tile: {len(png)} bytes'
               assert cors in ('*','https://earthlinedevelopment.org'),f'No Earthline-compatible CORS: {cors!r}'
               successes.append((base,best,cors,len(png)))
