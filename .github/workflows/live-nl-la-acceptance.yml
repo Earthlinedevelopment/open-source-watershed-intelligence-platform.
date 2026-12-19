@@ -1,0 +1,27 @@
+name: Earthline public Netherlands and LA acceptance smoke
+on:
+  push:
+    branches: [repair/netherlands-groundwater-labels-20261219]
+    paths: [.github/workflows/live-nl-la-acceptance.yml]
+permissions: {contents: read}
+jobs:
+  verify-public:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch public Earthline and verify publication markers
+        run: |
+          python3 - <<'PY'
+          import requests
+          urls=['https://earthlinedevelopment.org/','https://www.earthlinedevelopment.org/']
+          must=['earthline-nl-groundwater-name-labels-20261219','earthline-la-stormwater-case-20261219','Regional corridors are clickable']
+          for url in urls:
+            try:
+              resp=requests.get(url,params={'earthline_audit':'20261219-3a212e5'},timeout=30,headers={'Cache-Control':'no-cache'})
+              print('LIVE',url,'HTTP',resp.status_code,'final',resp.url,'bytes',len(resp.content),'type',resp.headers.get('content-type'))
+              if resp.ok:
+                for marker in must: print('MARKER',marker,marker in resp.text)
+                if all(marker in resp.text for marker in must):
+                  print('PASS: all three production content markers served publicly');break
+            except Exception as error: print('FETCH ERROR',url,str(error))
+          else: raise SystemExit('FAIL: no publicly fetched page had all three current markers')
+          PY
