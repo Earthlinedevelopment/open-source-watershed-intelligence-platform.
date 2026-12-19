@@ -1,0 +1,40 @@
+name: Remove map popups from Swales Explained
+on:
+  push:
+    branches: [repair/swales-page-map-popups-20261219]
+    paths: [.github/workflows/swales-page-popups.yml]
+permissions: {contents: write}
+jobs:
+  scoped-repair:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: true}
+      - name: Apply Swales Explained only popup correction
+        run: python3 scripts/repair_swales_page_popups_20261219.py
+      - name: Check modified JavaScript and preserved source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,subprocess,tempfile
+          h=Path('index.html').read_text(encoding='utf-8')
+          assert h.count('earthline-swales-map-popup-suppression-20261219')==1
+          assert h.count("earthline-la-stormwater-case-20261219")==1
+          assert h.count("earthline-nl-groundwater-name-labels-20261219")>=1
+          assert h.count("Regional corridors are clickable")>=1
+          assert h.count("earthline-nl-guidance")>=1
+          scripts=re.findall(r'<script\b[^>]*>(.*?)</script\s*>',h,flags=re.I|re.S)
+          target=[s for s in scripts if 'swalesPagePopupStyle20261219' in s]
+          assert len(target)==1,f'expected one scoped script; found {len(target)}'
+          with tempfile.NamedTemporaryFile(mode='w',suffix='.js',encoding='utf-8') as f:
+            f.write(target[0]);f.flush()
+            subprocess.run(['node','--check',f.name],check=True)
+          print('PASS scoped popup suppression; preserved Dutch and LA updates')
+          PY
+      - name: Commit only index.html
+        run: |
+          git config user.name "earthline-repair-bot"
+          git config user.email "earthline-repair-bot@users.noreply.github.com"
+          git add index.html
+          git commit -m "Keep map tutorial popups off Swales Explained reading page"
+          git push origin HEAD:repair/swales-page-map-popups-20261219
