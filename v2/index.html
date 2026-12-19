@@ -31179,7 +31179,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     const explicit=/^(netherlands|the netherlands|nederland|nl)$/.test(parts.at(-1))&&parts.length>1;
     if(explicit)parts.pop();
     if(!explicit&&!/^(amsterdam|rotterdam|utrecht|eindhoven|groningen|the hague|den haag|maastricht|zwolle|apeldoorn|leeuwarden|middelburg|arnhem|enschede|lelystad|assen)$/.test(parts[0]))return null;
-    if(parts.length>3)return null;
+    if(parts.length>3)parts.splice(2,parts.length-2,parts.slice(2).join(', '));
     if(['the hague','den haag'].includes(parts[0]))parts[0]="'s-gravenhage";
     const matches=nlData20261219.towns.filter(([name,province,municipality])=>norm(name)===parts[0]&&parts.slice(1).every(x=>[norm(province),norm(municipality)].includes(x)));
     if(matches.length!==1)return null;
