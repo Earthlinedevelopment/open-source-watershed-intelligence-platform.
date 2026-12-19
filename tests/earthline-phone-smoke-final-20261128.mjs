@@ -45,6 +45,13 @@ await page.locator('#earthlineRailSearch16188').click();
 await page.waitForTimeout(200);
 const opened=await snap();
 stages.push({name:'rail opens panel',pass:opened.panelOpen,snap:opened});
+// Mobile analysis handoff must expose the map immediately, even if completion never fires.
+await page.evaluate(()=>document.dispatchEvent(new CustomEvent('earthline:analysis-start',{detail:{tier:'regional'}})));
+await page.waitForTimeout(250);
+const duringRun=await snap();
+stages.push({name:'analysis start immediately reveals map',pass:!duringRun.panelOpen&&duringRun.canvasExists&&duringRun.canvasWidth>=150,snap:duringRun});
+await page.locator('#earthlineRailSearch16188').click();
+await page.waitForTimeout(150);
 await page.locator('#earthlinePanelClose16188').click();
 await page.waitForTimeout(220);
 const closed=await snap();

@@ -1,0 +1,44 @@
+name: Earthline guarded mobile cache refresh
+on:
+  push:
+    branches: [pages-live]
+    paths: [.github/workflows/earthline-mobile-cache-refresh-20261206.yml]
+permissions:
+  contents: write
+concurrency:
+  group: earthline-mobile-cache-refresh-20261206
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+          fetch-depth: 2
+      - name: Guard production source and change only the mobile asset URL
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = c1c522e8776691c80d09cdac7e1cd1ec9069bbf4
+          test "$(git rev-parse HEAD:index.html)" = cbe5cb610dae75b0b15f52af8a18f59969e9cbb6
+          test "$(git rev-parse HEAD:earthline-launch-16872.js)" = c236735725a40e7ddef7467f8b855fdaffd38cd4
+          node --check earthline-launch-16872.js
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('index.html')
+          src = p.read_bytes()
+          old = b'src="earthline-launch-16872.js?v=20261128-map-first"'
+          new = b'src="earthline-launch-16872.js?v=20261206-map-first"'
+          assert src.count(old) == 1 and new not in src
+          changed = src.replace(old, new)
+          assert changed.replace(new, old) == src
+          p.write_bytes(changed)
+          PY
+          git diff --check
+          test "$(git diff --name-only)" = index.html
+          git config user.name "Earthline release maintenance"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "fix(live): invalidate stale mobile map-first script cache"
+          git push origin HEAD:pages-live
