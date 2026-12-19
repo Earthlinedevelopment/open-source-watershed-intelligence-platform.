@@ -1,0 +1,33 @@
+name: Check actual Dutch REGIS II aquifer model service
+on:
+  push:
+    branches: [research/netherlands-regis-aquifer-20261219]
+    paths: [.github/workflows/check-regis-ii-service.yml]
+permissions: {contents: read}
+jobs:
+  check-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect authoritative REGIS II scene data source
+        run: |
+          python3 - <<'PY'
+          import requests
+          api='https://www.arcgis.com/sharing/rest/content/items/06f8491909df424bacdbf8bd03bfe72f'
+          r=requests.get(api,params={'f':'json'},timeout=30)
+          print('REGIS II item HTTP',r.status_code)
+          r.raise_for_status()
+          item=r.json()
+          for k in ['id','title','type','url','access','modified','description','snippet']:
+            val=str(item.get(k,''))
+            print(k,val[:350])
+          url=item.get('url')
+          assert url and '/SceneServer' in url,'Expected official REGIS II SceneServer source'
+          service=requests.get(url,params={'f':'json'},timeout=30)
+          print('Scene server HTTP',service.status_code)
+          service.raise_for_status()
+          j=service.json()
+          print('Scene keys',sorted(j.keys())[:30])
+          print('Layer titles',[(x.get('id'),x.get('name'),x.get('layerType')) for x in j.get('layers',[])][:12])
+          assert 'error' not in j
+          print('PASS: official REGIS II geology source is available as scene layer, not 2D WMS')
+          PY
