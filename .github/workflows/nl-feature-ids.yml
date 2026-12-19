@@ -1,0 +1,25 @@
+name: Verify Netherlands official feature name response
+on:
+  push:
+    branches: [repair/netherlands-groundwater-labels-20261219]
+    paths: [.github/workflows/nl-feature-ids.yml]
+permissions: {contents: read}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect GeoJSON feature names and positions from PDOK
+        run: |
+          python3 - <<'PY'
+          import requests,json
+          base='https://service.pdok.nl/ihw/gebiedsbeheer/krw-grondwaterlichamen/wms/v1_0'
+          for lat,lon in [(52.37,4.90),(52.09,5.12),(53.22,6.57),(52.51,6.10),(51.44,5.48),(51.92,4.48),(51.50,3.61)]:
+            p={'SERVICE':'WMS','VERSION':'1.1.1','REQUEST':'GetFeatureInfo','LAYERS':'AM.WaterBodyForWFD','QUERY_LAYERS':'AM.WaterBodyForWFD','STYLES':'','SRS':'EPSG:4326','BBOX':f'{lon-.3},{lat-.3},{lon+.3},{lat+.3}','WIDTH':'300','HEIGHT':'300','X':'150','Y':'150','INFO_FORMAT':'application/json','FEATURE_COUNT':'4'}
+            r=requests.get(base,params=p,timeout=25)
+            print('POINT',lat,lon,'HTTP',r.status_code,'CONTENT',r.headers.get('content-type'),'BYTES',len(r.content))
+            try:
+              j=r.json()
+              print('JSON TYPE',type(j).__name__, 'keys',list(j)[:10] if isinstance(j,dict) else '')
+              print('FEATURES',[(f.get('properties',{}).get('nameText'),f.get('properties',{}).get('thematicIdIdentifier'),(f.get('geometry') or {}).get('type')) for f in j.get('features',[])][:4])
+            except Exception as e: print('RAW',str(e),r.text[:200])
+          PY
