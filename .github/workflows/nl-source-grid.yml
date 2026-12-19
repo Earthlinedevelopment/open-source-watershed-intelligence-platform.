@@ -1,0 +1,56 @@
+name: nl-source-grid
+on:
+  push:
+    branches: [repair/nl-regional-check-20261219b]
+    paths: [.github/workflows/nl-source-grid.yml]
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          pip install -q pyproj
+          python3 - <<'PY'
+          from pathlib import Path
+          import requests,re,json,math,time
+          from pyproj import Transformer
+          from requests.adapters import HTTPAdapter
+          from urllib3.util.retry import Retry
+          s=requests.Session()
+          s.mount('https://',HTTPAdapter(max_retries=Retry(total=3,backoff_factor=1,status_forcelist=[429,500,502,503,504])))
+          towns=[]
+          for offset in range(0,5000,100):
+              r=s.get('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free',params={'fq':'type:woonplaats','q':'*:*','rows':100,'start':offset,'fl':'woonplaatsnaam,centroide_ll,provincienaam,gemeentenaam'},timeout=25)
+              r.raise_for_status()
+              a=r.json()['response']
+              for row in a['docs']:
+                  x,y=map(float,row['centroide_ll'][6:-1].split())
+                  towns.append([row['woonplaatsnaam'],row['provincienaam'],row['gemeentenaam'],x,y])
+              if len(towns)>=a['numFound']:break
+          assert len(towns)==a['numFound'] and len(towns)>2400
+          assert len(set(map(tuple,towns)))==len(towns)
+          print('TOWNS',len(towns),[v for v in towns if v[0] in ['Amsterdam','Rotterdam',"'s-Gravenhage"]],flush=True)
+          t=Transformer.from_crs(28992,4326,always_xy=True)
+          data={}
+          for n in range(0,132,22):
+              url=f'https://www.dinodata.nl/opendap/REGIS/REGIS.nc.ascii?kD[{n}:1:{n+21}][0:50:3249][0:50:2799]'
+              r=s.get(url,timeout=120)
+              r.raise_for_status()
+              lines=r.text.splitlines()
+              print('GRID',n,len(lines),lines[1][:120],lines[2][:110],flush=True)
+              assert lines[1].startswith('kD.x, 0, 5000, 10000')
+              assert len(lines)==2+65*22
+              for line in lines[2:]:
+                  head,*values=line.split(', ')
+                  unit,y=re.search(r'kD.layer="([^"]+)"\]\[kD.y=(\d+)\]',head).groups()
+                  assert len(values)==56
+                  for i,v in enumerate(values):
+                      if 0<float(v)<1e7:
+                          xy=(i*5000,int(y))
+                          if xy not in data:
+                              x,yll=t.transform(*xy)
+                              data[xy]=[round(x,6),round(yll,6),unit,float(v)]
+          assert len(data)>900
+          print('REGIS',len(data),list(data.values())[:3])
+          Path('nl-data.json').write_text(json.dumps(dict(towns=towns,samples=list(data.values())),separators=(',',':')))
+          PY
