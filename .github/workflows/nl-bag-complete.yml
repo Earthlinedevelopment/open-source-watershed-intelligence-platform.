@@ -1,0 +1,46 @@
+name: nl-bag-complete
+on:
+  push:
+    branches: [repair/nl-regional-check-20261219b]
+    paths: [.github/workflows/nl-bag-complete.yml]
+permissions: {contents: read}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for file in ['index.html','v2/index.html']:
+              p=Path(file)
+              s=p.read_text()
+              a='    if(parts.length>3)return null;'
+              assert s.count(a)==1
+              p.write_text(s.replace(a,"    if(parts.length>3)parts.splice(2,parts.length-2,parts.slice(2).join(', '));"))
+          PY
+          node - <<'JS'
+          const vm=require('vm'),fs=require('fs'),assert=require('assert');
+          for(const file of ['index.html','v2/index.html']){
+            const s=fs.readFileSync(file,'utf8');
+            for(const m of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())new vm.Script(m[1]);
+            const ctx={};vm.runInNewContext(s.slice(s.indexOf('  const nlData20261219='),s.indexOf('  async function resolveSearch(q)'))+';this.rows=nlData20261219.towns;',ctx);
+            let matched=0,ambiguous=0;
+            for(const [name,province,municipality,x,y] of ctx.rows){
+              const l=ctx.resolveDutchTown20261219([name,province,municipality,'Netherlands'].join(', '));
+              if(!l){ambiguous++;continue}
+              assert(l.lng===x&&l.lat===y&&l.countryCode==='nl'); matched++;
+            }
+            assert(matched===2503);
+            for(const q of ['Amsterdam','Rotterdam, Netherlands','The Hague','Utrecht','Groningen'])assert(ctx.resolveDutchTown20261219(q),q);
+            for(const q of ['Amsterdam, NY','Paris','Netherlands','Rotterdam, USA'])assert(!ctx.resolveDutchTown20261219(q));
+            console.log('VALIDATED',file,matched,ambiguous);
+          }
+          JS
+          git diff --check
+          git config user.name "Earthline CI"
+          git config user.email "actions@users.noreply.github.com"
+          git add index.html v2/index.html
+          git commit -m "Resolve Dutch BAG towns and map TNO REGIS II sampled aquifer transmissivity"
+          git push origin HEAD:repair/nl-regional-check-20261219b
