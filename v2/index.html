@@ -29197,6 +29197,8 @@ body { overflow-x:hidden!important; }
   }
   function clearForSubmission(token,q){
     const m=map();
+    window.EARTHLINE_NL_SOURCE_OWNER_20261219=null;
+    for(const id of ['earthline-nl-pdok-groundwater-20261218','earthline-nl-groundwater-name-labels-20261219'])try{if(m?.getLayer(id))m.setLayoutProperty(id,'visibility','none')}catch(_){}
     earthlineSupersedePropertyForNewSearch16327(token,q);
     window.EARTHLINE_REGIONAL_VISUAL_DATA_16020=null;
     try{
@@ -30987,8 +30989,13 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
       return j.features.length;
     }finally{clearTimeout(timer);}
   }
-  async function loadAquifers(b,runToken,optionalBoundary16565=null){
+  async function loadAquifers(b,runToken,optionalBoundary16565=null,location=null){
     if(!isCurrentRun(runToken))return 0;
+    const countryCode=String(location?.countryCode||location?.country_code||'').trim().toLowerCase();
+    if(['nl','nld'].includes(countryCode)||(!countryCode&&/(?:^|-)netherlands(?:-|$)|(?:^|-)nederland(?:-|$)|(?:^|-)holland(?:-|$)/i.test(String(runToken||'')))){
+      window.EARTHLINE_NL_SOURCE_OWNER_20261219=String(runToken);
+      return loadDutchGroundwater20261218(runToken);
+    }
     if(bboxIntersectsContiguousUS(b)){
       try{return await loadUSGSPrincipalAquifers16626(b,runToken,optionalBoundary16565);}
       catch(principalError16626){
@@ -31005,6 +31012,115 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
       }
     }
     return loadIGRACAquifers(b,runToken);
+  }
+  async function loadDutchGroundwater20261218(runToken){
+    const mm=map(),layerId='earthline-nl-pdok-groundwater-20261218',sourceId='earthline-nl-pdok-source-20261218';
+    const ownsRegional=()=>isCurrentRun(runToken)&&String(document.documentElement.dataset.earthlineAnalysisTier||'').toLowerCase()!=='property'&&document.documentElement.dataset.earthlinePropertyRunState!=='running';
+    if(!mm||!ownsRegional())return 0;
+    guardedSetGeo(runToken,mm,IDS.aquifer,EMPTY,'nl-no-continental-polygons');
+    const bases=[
+      'https://service.pdok.nl/ihw/gebiedsbeheer/krw-grondwaterlichamen/wms/v1_0',
+      'https://service.pdok.nl/ihw/krw-grondwaterlichamen-geharmoniseerd/wms/v1_0'
+    ];
+    let chosen=null,reason='';
+    for(const base of bases){
+      try{
+        const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),6500);
+        let r;
+        try{r=await fetch(base+'?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities',{mode:'cors',cache:'default',signal:ctl.signal})}
+        finally{clearTimeout(timer)}
+        if(!r.ok)throw Error('PDOK HTTP '+r.status);
+        const doc=new DOMParser().parseFromString(await r.text(),'application/xml');
+        if(doc.getElementsByTagName('parsererror').length)throw Error('PDOK capabilities XML error');
+        const candidates=Array.from(doc.getElementsByTagName('Layer')).map(el=>{
+          const field=k=>Array.from(el.children).find(x=>x.localName===k)?.textContent?.trim()||'';
+          return {name:field('Name'),title:field('Title')};
+        }).filter(x=>x.name);
+        const match=candidates.find(x=>x.name==='AM.WaterBodyForWFD')||candidates.find(x=>/groundwater|grondwater/i.test(x.name+' '+x.title));
+        if(!match)throw Error('PDOK service has no named map layer');
+        chosen={base,layer:match.name,title:match.title};break;
+      }catch(error){reason=String(error&&error.message||error)}
+    }
+    if(!ownsRegional())return 0;
+    if(!chosen){
+      const audit={runToken,state:'official-source-unavailable',error:reason,
+        source:'PDOK / Informatiehuis Water',note:'Dutch groundwater bodies unavailable. No Belgian polygons substituted.'};
+      window.EARTHLINE_NL_GROUNDWATER_AUDIT_20261218=audit;
+      recordRun('nl_dutch_groundwater_source_failed',runToken,audit);
+      return 0;
+    }
+    try{
+      // Check actual WMS image transport; a capabilities response alone is insufficient.
+      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),6500);
+      try{
+        const params=new URLSearchParams({SERVICE:'WMS',VERSION:'1.1.1',REQUEST:'GetMap',LAYERS:chosen.layer,STYLES:'',FORMAT:'image/png',TRANSPARENT:'TRUE',SRS:'EPSG:4326',BBOX:'3.35,50.75,7.23,53.56',WIDTH:'256',HEIGHT:'256'});
+        const response=await fetch(chosen.base+'?'+params,{mode:'cors',signal:ctl.signal});
+        if(!response.ok)throw Error('PDOK map HTTP '+response.status);
+        const png=new Uint8Array(await response.arrayBuffer());
+        if(png.length<100||png[0]!==137||png[1]!==80||png[2]!==78||png[3]!==71)throw Error('PDOK did not return a valid PNG map');
+      }finally{clearTimeout(timer)}
+      if(!ownsRegional())return 0;
+      ensureLayers();
+      const tiles=chosen.base+'?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS='+
+        encodeURIComponent(chosen.layer)+'&STYLES=&FORMAT=image%2Fpng&TRANSPARENT=TRUE&SRS=EPSG%3A3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256';
+      if(mm.getLayer(layerId))mm.removeLayer(layerId);
+      if(mm.getSource(sourceId))mm.removeSource(sourceId);
+      mm.addSource(sourceId,{type:'raster',tiles:[tiles],tileSize:256});
+      mm.addLayer({id:layerId,type:'raster',source:sourceId,
+        layout:{visibility:'visible'},paint:{'raster-opacity':0.58,'raster-fade-duration':0}},beforeLabels(mm));
+      /* Names and point locations verified against PDOK GetFeatureInfo on
+         2026-12-19. Points identify the groundwater management body present
+         at each sample, NOT its exact boundary, hydrostratigraphy or recharge
+         potential. Existing WMS remains the sole source of mapped extent. */
+      const labelId='earthline-nl-groundwater-name-labels-20261219';
+      const labelSourceId='earthline-nl-groundwater-name-source-20261219';
+      const pdokNames=[
+        {name:'Zout Rijn-West',code:'NLGW0011',point:[4.90,52.37]},
+        {name:'Deklaag Rijn-West',code:'NLGW0012',point:[5.12,52.09]},
+        {name:'Zand Eems',code:'NLGW0001',point:[6.57,53.22]},
+        {name:'Zand Rijn-Oost',code:'NLGW0003',point:[6.10,52.51]},
+        {name:'Zand Maas',code:'NLGW0006',point:[5.48,51.44]}
+      ];
+      const labels={type:'FeatureCollection',features:pdokNames.map(x=>({
+        type:'Feature',geometry:{type:'Point',coordinates:x.point},
+        properties:{name:x.name,code:x.code,classification:'KRW groundwater body · PDOK/IHW'}
+      }))};
+      if(!mm.getSource(labelSourceId))mm.addSource(labelSourceId,{type:'geojson',data:labels});
+      else mm.getSource(labelSourceId).setData(labels);
+      if(!mm.getLayer(labelId))mm.addLayer({
+        id:labelId,type:'symbol',source:labelSourceId,
+        layout:{visibility:'visible','text-field':['get','name'],
+          'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],
+          'text-size':['interpolate',['linear'],['zoom'],5,11,8,14],
+          'text-offset':[0,0],'text-anchor':'center',
+          'text-allow-overlap':false,'text-ignore-placement':false},
+        paint:{'text-color':'#ffe1a1','text-halo-color':'#09202d',
+          'text-halo-width':2.5,'text-halo-blur':0.25}
+      });
+      else mm.setLayoutProperty(labelId,'visibility','visible');
+      mm.moveLayer(labelId);
+      window.EARTHLINE_NL_GROUNDWATER_LABEL_AUDIT_20261219={
+        runToken,source:'PDOK GetFeatureInfo verified 2026-12-19',count:labels.features.length,
+        classification:'Official groundwater-body management units; not aquifer boundaries',
+        codes:pdokNames.map(x=>x.code)
+      };
+      regionalAquiferSource='PDOK / Informatiehuis Water — Dutch KRW groundwater bodies';
+      regionalAquiferBoundaryClass='official groundwater management bodies; not geological aquifer boundaries';
+      const audit={runToken,state:'official-pdok-map-layer-added',endpoint:chosen.base,
+        layer:chosen.layer,title:chosen.title,source:regionalAquiferSource,mapImageVerified:true,
+        boundaryClass:regionalAquiferBoundaryClass,at:new Date().toISOString()};
+      window.EARTHLINE_NL_GROUNDWATER_AUDIT_20261218=audit;
+      window.EARTHLINE_REGIONAL_AQUIFER_AUDIT_16126={
+        source:regionalAquiferSource,boundaryClass:regionalAquiferBoundaryClass,
+        transport:'pdok-wms',features:null,sourceLayers:1,mapImageVerified:true,loadedAt:audit.at};
+      recordRun('nl_dutch_groundwater_published',runToken,audit);
+      return 1; /* one official source layer, not a count of aquifer polygons */
+    }catch(error){
+      const audit={runToken,state:'pdok-map-layer-error',error:String(error&&error.message||error)};
+      window.EARTHLINE_NL_GROUNDWATER_AUDIT_20261218=audit;
+      recordRun('nl_dutch_groundwater_layer_failed',runToken,audit);
+      return 0;
+    }
   }
   async function sourceReady(id,ms=15000,runToken){const m=map(),end=Date.now()+ms;while(Date.now()<end){if(runToken&&!isCurrentRun(runToken))return false;try{if(m.isSourceLoaded&&m.isSourceLoaded(id))return true;}catch(_){}await wait(200);}return false;}
   async function settleRenderedScientificLayers(m,expectedAquiferCount,ms=6500,runToken){
@@ -33145,7 +33261,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
       recharge:regionalRecharge16492,
       terrain:{source:dem.source||'Open elevation data',tileZoom:dem.z,minM:dem.min,maxM:dem.max,surfaceType:'DSM / surface-elevation screening',detailedPlacementPermitted:false,limitation:'Canopy and buildings may affect slope; property placement requires bare-earth DTM/LiDAR or survey verification.'},
       watersheds:{source:focusMode?'Inherited from parent regional screening; not re-requested at focus scale':'Temporary HydroBASINS mirror — static official-source pack required',features:Number(context.basinCount||0),status:context.contextComplete?'complete-or-unavailable':'loading independently'},
-      aquifers:{source:focusMode?'Inherited regional groundwater context; no focus-scale boundary geometry':regionalAquiferSource,boundaryClass:focusMode?'regional context only — not a focus or parcel boundary':regionalAquiferBoundaryClass,features:Number(context.aquiferCount||0),rasterFallback:false,status:context.contextComplete?'complete-or-unavailable':'loading independently'},
+      aquifers:{source:focusMode?'Inherited regional groundwater context; no focus-scale boundary geometry':regionalAquiferSource,boundaryClass:focusMode?'regional context only — not a focus or parcel boundary':regionalAquiferBoundaryClass,features:window.EARTHLINE_NL_SOURCE_OWNER_20261219===String(runToken)?null:Number(context.aquiferCount||0),sourceLayerCount:window.EARTHLINE_NL_SOURCE_OWNER_20261219===String(runToken)?Number(context.aquiferCount||0):null,rasterFallback:false,status:context.contextComplete?'complete-or-unavailable':'loading independently'},
       hydrogeologicContext:isVermont?{status:'context-only',geometryPublished:focusMode?false:Number(context.aquiferCount||0)>0,statement:focusMode?'Groundwater context is inherited from the parent Vermont regional run; no local aquifer boundary is claimed at focus scale.':(context.contextComplete?(Number(context.aquiferCount||0)?'Regional mapped groundwater context is visible; verify local hydrogeology before design.':'Vermont hydrogeologic context unavailable in this run. No polygon does not mean groundwater is absent.'):'Groundwater context is loading independently and does not block the terrain-derived result.')} :null,
       viewportContext:{acuteGroundwater:{source:'NASA GRACE-FO via NOAA/NCEI',loaded:!!context.graceReady,publicationClass:'visual-context-only',reportPermitted:false},groundwaterStress:{source:'WRI Aqueduct baseline layer',loaded:!!context.groundwaterReady,publicationClass:'visual-context-only',reportPermitted:false}},
       derived:{contours:contourLineCount,numberedMajorContours:contourLabelCount,waterPaths:flowLineCount,directionArrows:flowArrowCount,swaleOpportunityLines:swaleCount,swaleStatus:swaleCount?(focusMode?'qualifying focus opportunity corridors found':'qualifying regional opportunity corridors found'):(focusMode?'no qualifying corridors at this focus screening scale':'no qualifying corridors at this regional screening scale')},
@@ -33234,7 +33350,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
         // EARTHLINE 16565: reuse the run's already-resolved Census boundary; no second lookup.
         const optionalBoundary16565=jurisdictionCapability16539?await jurisdictionBoundaryPromise16539:null;
         const basinP=focusMode?Promise.resolve(0):withTimeout(loadWatersheds(b,runToken,optionalBoundary16565),2000,'watershed context').catch(error=>({error:String(error&&error.message||error)}));
-        const aquiferP=focusMode?Promise.resolve(0):withTimeout(loadAquifers(b,runToken,optionalBoundary16565),22000,'aquifer context').catch(error=>({error:String(error&&error.message||error)}));
+        const aquiferP=focusMode?Promise.resolve(0):withTimeout(loadAquifers(b,runToken,optionalBoundary16565,loc),22000,'aquifer context').catch(error=>({error:String(error&&error.message||error)}));
         const groundwaterP=focusMode?Promise.resolve(false):sourceReady(IDS.groundwater,900,runToken).catch(()=>false);
         const graceP=focusMode?Promise.resolve(false):sourceReady(IDS.grace,900,runToken).catch(()=>false);
         const aquiferRasterP=Promise.resolve(false);
@@ -36969,7 +37085,12 @@ ${finalSourcesPage16864(data)}
       root.dataset.earthlinePropertyRunState==='running'||
       root.classList.contains('earthline-property-running-16233');
     const src=m.getSource?.('el-live-aquifer-15970');
-    if(src&&src._data?.features?.length)aquiferCache=src._data;
+    const nlOwner=window.EARTHLINE_NL_SOURCE_OWNER_20261219;
+    const nlCurrent=!!nlOwner&&String(nlOwner)===String(window.EARTHLINE_ACTIVE_RUN_TOKEN_16151||'');
+    const nlAudit=window.EARTHLINE_NL_GROUNDWATER_AUDIT_20261218;
+    const nlVisible=nlCurrent&&!propertyActive&&nlAudit?.runToken===nlOwner&&nlAudit?.state==='official-pdok-map-layer-added';
+    for(const id of ['earthline-nl-pdok-groundwater-20261218','earthline-nl-groundwater-name-labels-20261219'])try{if(m.getLayer(id))m.setLayoutProperty(id,'visibility',nlVisible?'visible':'none')}catch(_){}
+    if(!nlCurrent&&src&&src._data?.features?.length)aquiferCache=src._data;
 
     /* EARTHLINE 16374 — this late preservation policy used to force the broad live
        Regional aquifer fill visible every 1.5 s even after Property tier ownership
@@ -36978,7 +37099,7 @@ ${finalSourcesPage16864(data)}
        Preserve/cache Regional context, but never publish the live Regional layer while
        Property is running or displayed. Property uses its separate earthline-aquifers-*
        native context owner. */
-    if(propertyActive){
+    if(propertyActive||nlCurrent){
       for(const id of ['el-live-aquifer-fill-15970','el-live-aquifer-line-15970','el-live-aquifer-label-15970']){
         try{if(m.getLayer?.(id))m.setLayoutProperty(id,'visibility','none')}catch(_){}
       }
