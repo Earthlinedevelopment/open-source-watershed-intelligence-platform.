@@ -1,0 +1,62 @@
+name: nl-province-checks
+on:
+  push:
+    branches: [repair/nl-regional-check-20261219b]
+    paths: [.github/workflows/nl-province-checks.yml]
+permissions: {contents: read}
+jobs:
+  netherlands:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        entry: ['/']
+        group: [0,1,2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Live Netherlands repeat, city, and cross-border transition audit
+        env:
+          GROUP: ${{ matrix.group }}
+          ENTRY: ${{ matrix.entry }}
+        run: |
+          for i in {1..36}; do
+            curl -fsSL "https://earthlinedevelopment.org$ENTRY?nl-sample=$RANDOM" -o /tmp/current.html || true
+            if grep -q 'resolveDutchTown20261219' /tmp/current.html; then break; fi
+            sleep 5
+          done
+          grep -q 'resolveDutchTown20261219' /tmp/current.html
+          cat > nl-live-audit.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1440,height:900}});
+          const failures=[];page.on('response',r=>{if(r.url().includes('pdok.nl')||r.status()>=400)console.log('HTTP',r.status(),new URL(r.url()).hostname,new URL(r.url()).pathname.slice(0,65))});page.on('pageerror',e=>console.log('JSERROR',e.message.slice(0,150)));
+          await page.goto('https://earthlinedevelopment.org'+process.env.ENTRY+'?nl-audit='+Date.now(),{waitUntil:'domcontentloaded',timeout:45000});
+          await page.waitForSelector('#searchInput',{timeout:25000});
+          for(const query of [['Groningen','Leeuwarden','Assen','Zwolle'],['Utrecht','Lelystad','Arnhem','The Hague'],['Middelburg','Eindhoven','Maastricht','Nuenen, Netherlands']][Number(process.env.GROUP)]){const dutch=true;
+            try{
+              const old=await page.evaluate(()=>window.EARTHLINE_ACTIVE_RUN_TOKEN_16151||'');
+              await page.locator('#searchInput').fill(query);
+              await page.locator('#searchInput').press('Escape'); await page.locator('#runBtn').press('Enter');
+              await page.waitForFunction(({old})=>{const d=window.EARTHLINE_DISPLAYED_RUN_16151;return !!window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970||(d?.runToken!==old&&d?.contextComplete===true)},{old},{timeout:110000});
+              if(dutch)await page.waitForFunction(()=>{const m=typeof earthlineMap!=='undefined'?earthlineMap:window.earthlineMap;return !!window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970||m?.getLayer('earthline-nl-regis-samples')&&m.queryRenderedFeatures({layers:['earthline-nl-regis-samples']}).length>0},null,{timeout:12000});
+              const evidence=await page.evaluate(()=>{
+                const m=typeof earthlineMap!=='undefined'?earthlineMap:window.earthlineMap;
+                const d=window.EARTHLINE_DISPLAYED_RUN_16151;
+                const visibility=id=>m?.getLayer(id)?m.getLayoutProperty(id,'visibility')!=='none':false;
+                return {rendered:m?.getLayer('earthline-nl-regis-samples')?m.queryRenderedFeatures({layers:['earthline-nl-regis-samples']}).length:0,err:window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970,query:d?.query,runToken:d?.runToken,contextComplete:d?.contextComplete,aquifers:d?.aquifers,owner:window.EARTHLINE_NL_SOURCE_OWNER_20261219,audit:window.EARTHLINE_NL_GROUNDWATER_AUDIT_20261218,labels:window.EARTHLINE_NL_GROUNDWATER_LABEL_AUDIT_20261219,rasterVisible:visibility('earthline-nl-pdok-groundwater-20261218'),labelsVisible:visibility('earthline-nl-groundwater-name-labels-20261219'),legacyVisible:visibility('el-live-aquifer-fill-15970')};
+              });
+              const pass=!evidence.err&&evidence.contextComplete&&(dutch?evidence.rendered>0&&evidence.owner===evidence.runToken&&evidence.audit?.runToken===evidence.runToken&&evidence.audit?.mapImageVerified===true&&evidence.rasterVisible&&evidence.labelsVisible&&!evidence.legacyVisible:!evidence.rasterVisible&&!evidence.labelsVisible&&!evidence.rendered);
+              console.log('NL_RESULT',JSON.stringify({query,pass,err:evidence.err,rendered:evidence.rendered,raster:evidence.rasterVisible,labels:evidence.labelsVisible,source:evidence.aquifers?.source}));
+              if(!pass)failures.push(query);
+            }catch(e){console.log('NL_ERROR',query,String(e));failures.push(query);}
+          }
+          await browser.close();
+          if(failures.length)throw Error('Failed live Netherlands transitions: '+failures.join(', '));
+          JS
+          node nl-live-audit.mjs
