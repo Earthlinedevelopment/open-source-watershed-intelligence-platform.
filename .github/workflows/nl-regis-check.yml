@@ -1,0 +1,17 @@
+name: nl-regis-check
+on:
+  push:
+    branches: [repair/nl-regional-check-20261219b]
+    paths: [.github/workflows/nl-regis-check.yml]
+permissions: {contents: read}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import requests
+          for p in ['.dds','.ascii?layer,x[0:1:1],y[0:1:1]','.ascii?kD[0:1:20][1000:1:1000][1400:1:1400]']:
+            r=requests.get('https://www.dinodata.nl/opendap/REGIS/REGIS.nc'+p,timeout=20)
+            print('RESULT',r.status_code,r.headers.get('access-control-allow-origin'),repr(r.text[:1800]))
+          PY
