@@ -1,0 +1,17 @@
+name: nl-bag-check
+on:
+  push:
+    branches: [repair/nl-regional-check-20261219b]
+    paths: [.github/workflows/nl-bag-check.yml]
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import requests
+          for start in [0,100]:
+            r=requests.get('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free',params={'fq':'type:woonplaats','q':'*:*','rows':100,'start':start,'fl':'woonplaatsnaam,centroide_ll,provincienaam,gemeentenaam'},timeout=20)
+            print('BAG',r.status_code,r.text[:450],len(r.json()['response']['docs']))
+          PY
