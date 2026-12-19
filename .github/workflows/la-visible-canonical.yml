@@ -1,0 +1,40 @@
+name: Make LA citation visible in canonical Swales Explained section
+on:
+  push:
+    branches: [repair/la-visible-canonical-precedent-20261219]
+    paths: [.github/workflows/la-visible-canonical.yml]
+permissions: {contents: write}
+jobs:
+  check-and-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: true}
+      - name: Insert into actual canonical evidence section
+        run: python3 scripts/insert_la_in_rendered_swales_20261219.py
+      - name: Test JS and preservation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,subprocess,tempfile
+          s=Path('index.html').read_text(encoding='utf-8')
+          assert s.count('earthline-la-stormwater-visible-20261219')==1
+          assert s.count('earthline-la-stormwater-case-20261219')==1
+          assert s.count('earthline-swales-map-popup-suppression-20261219')==1
+          assert s.count('earthline-nl-groundwater-name-labels-20261219')>=1
+          assert s.count("precedentBlock=precedent.outerHTML;precedent.remove()")==1
+          scripts=re.findall(r'<script\b[^>]*>(.*?)</script\s*>',s,flags=re.I|re.S)
+          target=[x for x in scripts if 'earthline-la-stormwater-visible-20261219' in x]
+          assert len(target)==1
+          with tempfile.NamedTemporaryFile(mode='w',suffix='.js',encoding='utf-8') as f:
+            f.write(target[0]);f.flush()
+            subprocess.run(['node','--check',f.name],check=True)
+          print('PASS LA in rendered canonical precedent; prior fixes preserved')
+          PY
+      - name: Commit verified page
+        run: |
+          git config user.name "earthline-repair-bot"
+          git config user.email "earthline-repair-bot@users.noreply.github.com"
+          git add index.html
+          git commit -m "Show LA case study in canonical Swales Explained evidence cards"
+          git push origin HEAD:repair/la-visible-canonical-precedent-20261219
