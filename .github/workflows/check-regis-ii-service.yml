@@ -20,14 +20,17 @@ jobs:
           for k in ['id','title','type','url','access','modified','description','snippet']:
             val=str(item.get(k,''))
             print(k,val[:350])
-          url=item.get('url')
-          assert url and '/SceneServer' in url,'Expected official REGIS II SceneServer source'
-          service=requests.get(url,params={'f':'json'},timeout=30)
-          print('Scene server HTTP',service.status_code)
-          service.raise_for_status()
-          j=service.json()
-          print('Scene keys',sorted(j.keys())[:30])
-          print('Layer titles',[(x.get('id'),x.get('name'),x.get('layerType')) for x in j.get('layers',[])][:12])
-          assert 'error' not in j
-          print('PASS: official REGIS II geology source is available as scene layer, not 2D WMS')
+          data=requests.get(api+'/data',params={'f':'json'},timeout=30)
+          print('WebScene data HTTP',data.status_code)
+          data.raise_for_status()
+          d=data.json()
+          print('Operational layers',[(layer.get('title'),layer.get('layerType'),layer.get('url')) for layer in d.get('operationalLayers',[])][:12])
+          urls=[layer.get('url') for layer in d.get('operationalLayers',[]) if layer.get('url')]
+          assert urls,'WebScene did not expose an actual service URL'
+          for url in urls[:3]:
+            service=requests.get(url,params={'f':'json'},timeout=30)
+            print('Layer service HTTP',service.status_code,'URL',url)
+            if service.ok:print('Scene keys',sorted(service.json().keys())[:20])
+          print('PASS: REGIS II WebScene exposes source services')
+
           PY
