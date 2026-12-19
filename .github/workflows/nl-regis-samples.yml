@@ -1,0 +1,23 @@
+name: nl-regis-samples
+on:
+  push:
+    branches: [repair/nl-regional-check-20261219b]
+    paths: [.github/workflows/nl-regis-samples.yml]
+permissions: {contents: read}
+jobs:
+  samples:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          pip install -q pyproj
+          python3 - <<'PY'
+          from pyproj import Transformer
+          import requests,re,json
+          t=Transformer.from_crs(4326,28992,always_xy=True)
+          for lon,lat in [[4.9,52.37],[5.12,52.09],[6.57,53.22],[6.1,52.51],[5.48,51.44],[4.48,51.92],[3.61,51.5],[5.69,50.85],[5.9,52.21],[4.3,52.08],[5.8,53.2],[6.56,52.99],[5.47,52.52],[5.91,51.98],[6.89,52.22]]:
+            x,y=t.transform(lon,lat)
+            i,j=round(x/100),round((y-300000)/100)
+            r=requests.get(f'https://www.dinodata.nl/opendap/REGIS/REGIS.nc.ascii?kD[0:1:131][{j}][{i}]',timeout=30)
+            a=[(k,float(v)) for k,v in re.findall(r'kD.layer="([^"]+)"\]\[kD.y=\d+\], ([^\n]+)',r.text) if float(v)>0]
+            print('SAMPLE',json.dumps([lon,lat,i,j,a[:3]]),flush=True)
+          PY
