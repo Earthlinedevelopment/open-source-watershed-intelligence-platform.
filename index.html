@@ -36525,8 +36525,27 @@ body{display:block!important}
   }
   function closeEarthlineProcess16265(){if(location.hash==='#earthline-process'){history.back();setTimeout(()=>{if(location.hash==='#earthline-process')location.hash='';},180);}else{document.getElementById('earthlineProcessPage16265')?.classList.remove('open');}}
   window.earthlineCloseProcess16265=closeEarthlineProcess16265;
+  /* Swales Explained is for reading, not map interaction. Map tutorials must not overlay it. */
+  const swalesPagePopupStyle20261219=document.createElement('style');
+  swalesPagePopupStyle20261219.id='earthline-swales-map-popup-suppression-20261219';
+  swalesPagePopupStyle20261219.textContent='html.earthline-swales-open-16947 #earthlineCorridorTip16248,html.earthline-swales-open-16947 #earthline-nl-guidance,html.earthline-swales-open-16947 #toast,html.earthline-swales-open-16947 #earthlineTierNotice16173,html.earthline-swales-open-16947 .earthline-swales-map-tip-hidden-20261219{display:none!important;visibility:hidden!important;pointer-events:none!important}';
+  document.head.appendChild(swalesPagePopupStyle20261219);
   function syncSwalesPage(){
-    const swalesOpen=location.hash==='#swales-explained';     document.documentElement.classList.toggle('earthline-swales-open-16947',swalesOpen);     for(const id of ['earthlineLaunchLogin16872','earthlineLaunchDonate16872','earthlineLaunchMerch16872']){const el=document.getElementById(id);if(!el)continue;if(swalesOpen)el.style.setProperty('display','none','important');else el.style.removeProperty('display');}
+    const swalesOpen=location.hash==='#swales-explained';     document.documentElement.classList.toggle('earthline-swales-open-16947',swalesOpen);     /* On the reading page, suppress map-only tutorial popups without changing
+       their map behavior or dismissing the user's map guidance permanently. */
+    if(swalesOpen){
+      document.getElementById('earthlineCorridorTip16248')?.classList.remove('open');
+      for(const el of document.querySelectorAll('body > aside, body > div')){
+        if(el.id==='earthlineSwalesPage16125')continue;
+        const content=String(el.textContent||'').trim().slice(0,160);
+        if(/^(?:Place hand cursor over bare land to move map|Regional corridors are clickable)/i.test(content)){
+          el.classList.add('earthline-swales-map-tip-hidden-20261219');
+        }
+      }
+    }else{
+      document.querySelectorAll('.earthline-swales-map-tip-hidden-20261219').forEach(el=>el.classList.remove('earthline-swales-map-tip-hidden-20261219'));
+    }
+    for(const id of ['earthlineLaunchLogin16872','earthlineLaunchDonate16872','earthlineLaunchMerch16872']){const el=document.getElementById(id);if(!el)continue;if(swalesOpen)el.style.setProperty('display','none','important');else el.style.removeProperty('display');}
     const sp=swalesOpen?ensureSwalesPage():document.getElementById('earthlineSwalesPage16125');if(sp){sp.classList.toggle('open',swalesOpen);sp.setAttribute('aria-hidden',swalesOpen?'false':'true');}
     // EARTHLINE_PROCESS_RAIL_INLINE_16998
     const processOpen=location.hash==='#earthline-process';
