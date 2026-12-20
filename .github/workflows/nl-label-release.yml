@@ -1,0 +1,33 @@
+name: nl-label-release
+on:
+  push:
+    branches: [repair/nl-legibility-20261219]
+    paths: [.github/workflows/nl-label-release.yml]
+permissions: {contents: read}
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          test "$(git rev-parse HEAD)" = a66e929ed61985fa5463810a32b0c4983fc16815
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const f of ['index.html','v2/index.html']){
+            let html=fs.readFileSync(f,'utf8');
+            for(const [a,b] of [["'text-size':11,'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],'text-padding':['interpolate',['linear'],['zoom'],5,64,8,34,11,10]","'text-size':12,'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],'text-padding':['interpolate',['linear'],['zoom'],5,40,8,22,11,10]"],["label:'REGIS II · '+unit+'\\n'+Number(kd.toPrecision(3))","label:'REGIS II · '+unit+'\\nkD '+Number(kd.toPrecision(3))"],["      mm.moveLayer(labelId);\n      window.EARTHLINE_NL_GROUNDWATER_LABEL_AUDIT_20261219","      mm.moveLayer(regisId);\n      mm.moveLayer(labelId);\n      window.EARTHLINE_NL_GROUNDWATER_LABEL_AUDIT_20261219"]]){if(html.split(a).length!==2)throw Error(a);html=html.replace(a,b)}
+            let count=0;
+            for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim()){new vm.Script(m[1]);count++}
+            if(count<60)throw Error('missing scripts');
+            fs.writeFileSync(f,html);
+          }
+          JS
+          git diff --check
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html v2/index.html
+          git commit -m "Improve visibility of Dutch REGIS II model labels at regional zoom"
+          git push origin HEAD:pages-live
