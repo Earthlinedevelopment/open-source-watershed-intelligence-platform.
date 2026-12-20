@@ -29275,6 +29275,7 @@ body { overflow-x:hidden!important; }
   function clearForSubmission(token,q){
     const m=map();
     window.EARTHLINE_NL_SOURCE_OWNER_20261219=null;
+    for(const id of ['nl-regis-extent','nl-regis-edge'])try{if(m?.getLayer(id))m.setLayoutProperty(id,'visibility','none')}catch(_){}
     try{if(m?.getLayer('earthline-nl-regis-samples'))m.setLayoutProperty('earthline-nl-regis-samples','visibility','none')}catch(_){}
     for(const id of ['earthline-nl-pdok-groundwater-20261218','earthline-nl-groundwater-name-labels-20261219'])try{if(m?.getLayer(id))m.setLayoutProperty(id,'visibility','none')}catch(_){}
     earthlineSupersedePropertyForNewSearch16327(token,q);
@@ -31099,6 +31100,16 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     // TNO Geological Survey of the Netherlands REGIS II, https://www.dinodata.nl/opendap/REGIS/REGIS.nc.html
     // First positive model kD in layer order per 5 km sample. No interpolation or recharge inference.
     const units=nlData20261219.samples.filter(([x,y])=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]);
+    const extentId='nl-regis-extent',edgeId='nl-regis-edge';
+    if(!mm.getSource(extentId))mm.addSource(extentId,{type:'geojson',data:'/nl-regis-regional.geojson',attribution:'TNO Geological Survey of the Netherlands · REGIS II (1 km regional samples, CC BY)',tolerance:0.5});
+    const below=mm.getLayer(IDS.contourLine)?IDS.contourLine:beforeLabels(mm);
+    if(!mm.getLayer(extentId))mm.addLayer({id:extentId,type:'fill',source:extentId,paint:{
+      'fill-color':['match',['get','unit'],'NUBXz2','#ffac31','NUBXz3','#f78319','NUBXz4','#ffbd52','NUKRz2','#eb7514','NUDRz1','#f79a27','#ff8e21'],
+      'fill-opacity':0.38,'fill-antialias':false}},below);
+    if(!mm.getLayer(edgeId))mm.addLayer({id:edgeId,type:'line',source:extentId,paint:{
+      'line-color':'#ffb347','line-width':['interpolate',['linear'],['zoom'],5,0.7,8,1.5,11,2],
+      'line-opacity':0.92}},below);
+    for(const id of [extentId,edgeId])mm.setLayoutProperty(id,'visibility','visible');
     const regisId='earthline-nl-regis-samples';
     const geo={type:'FeatureCollection',features:units.map(([x,y,unit,kd])=>({type:'Feature',geometry:{type:'Point',coordinates:[x,y]},properties:{unit,kd,label:'REGIS II · '+unit+'\nkD '+Number(kd.toPrecision(3))+' m²/d'}}))};
     if(mm.getSource(regisId))mm.getSource(regisId).setData(geo);
@@ -31159,7 +31170,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
       if(mm.getSource(sourceId))mm.removeSource(sourceId);
       mm.addSource(sourceId,{type:'raster',tiles:[tiles],tileSize:256});
       mm.addLayer({id:layerId,type:'raster',source:sourceId,
-        layout:{visibility:'visible'},paint:{'raster-opacity':0.58,'raster-fade-duration':0}},beforeLabels(mm));
+        layout:{visibility:'visible'},paint:{'raster-opacity':0.16,'raster-fade-duration':0}},beforeLabels(mm));
       /* Names and point locations verified against PDOK GetFeatureInfo on
          2026-12-19. Points identify the groundwater management body present
          at each sample, NOT its exact boundary, hydrostratigraphy or recharge
@@ -33050,7 +33061,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
         title.textContent='Netherlands: lowland groundwork guidance';
         title.style.cssText='display:block;margin-bottom:7px;';
         const body=document.createElement('div');
-        body.textContent='Bioswales are not optimal in all Dutch lowland and polder areas. Consider a living-dike or managed-water system where site conditions support it. Upland bioswale opportunities are preliminary and require professional verification.';
+        body.textContent='Orange shows approximate REGIS II aquifer zones (first transmissive sand or limestone unit sampled every 1 km). Bioswales are not optimal in all Dutch lowland and polder areas. Consider a living-dike or managed-water system where site conditions support it. Upland bioswale opportunities are preliminary and require professional verification.';
         const close=document.createElement('button');
         close.type='button';close.textContent='×';close.setAttribute('aria-label','Close Netherlands guidance');
         close.style.cssText='position:absolute;right:8px;top:5px;border:0;background:transparent;color:inherit;cursor:pointer;font-size:24px;line-height:1;padding:3px 7px;';
@@ -34655,6 +34666,10 @@ html.earthline-map-only-16169 #earthlineMapOnlyExit16169{display:flex;align-item
     try{const tip=document.getElementById('earthlineCorridorTip16248');if(tip){const close=tip.querySelector('button');if(close)close.click();else tip.classList.remove('open')}}catch(_){ }
     earthlineHideWaterBodyMessage16529();
     try{window.earthlineClosePropertyInfoSurfaces16372?.("property-start");}catch(_){}
+    if(window.EARTHLINE_ACTIVE_COUNTRY_PACKAGE_16845?.countryCode==='nl'&&!window.EARTHLINE_PROPERTY_TARGET_16201?.code&&window.EARTHLINE_DISPLAYED_RUN_16151?.tier==='regional'){
+      window.EARTHLINE_COUNTRY_TARGET_LOCK_16845=false;
+      if(!window.earthlineSyncPropertyTargetFromMap16201?.()){status('Property crosshair unavailable. Please reposition the map.','failed');return false}
+    }
     const mp=map(),m=model(),chosen=window.EARTHLINE_PROPERTY_TARGET_16201,c=(chosen&&Number.isFinite(Number(chosen.lng))&&Number.isFinite(Number(chosen.lat)))?{lng:Number(chosen.lng),lat:Number(chosen.lat)}:mp?.getCenter?.();
     if(!mp||!m||!c||!Number.isFinite(Number(c.lng))||!Number.isFinite(Number(c.lat))){status('PROPERTY ANALYSIS BLOCKED — map-crosshair coordinates are unavailable.','failed');return false}
     const site=declaredSite(c);if(!site){status('PROPERTY ANALYSIS BLOCKED — the 20-acre scientific frame could not be created.','failed');return false}
@@ -34678,6 +34693,8 @@ html.earthline-map-only-16169 #earthlineMapOnlyExit16169{display:flex;align-item
         return false;
       }
     }
+    document.getElementById('earthline-nl-guidance')?.remove();
+    for(const id of ['nl-regis-extent','nl-regis-edge','earthline-nl-regis-samples','earthline-nl-pdok-groundwater-20261218','earthline-nl-groundwater-name-labels-20261219'])try{if(mp.getLayer(id))mp.setLayoutProperty(id,'visibility','none')}catch(_){}
     site.name=selectedCode?selectedCode+' 20-acre Project Area':'20-acre Project Area';
     if(selectedCode){
       const coordLabel=Number(c.lat).toFixed(5)+', '+Number(c.lng).toFixed(5);
@@ -37235,6 +37252,7 @@ ${finalSourcesPage16864(data)}
     const nlCurrent=!!nlOwner&&String(nlOwner)===String(window.EARTHLINE_ACTIVE_RUN_TOKEN_16151||'');
     const nlAudit=window.EARTHLINE_NL_GROUNDWATER_AUDIT_20261218;
     try{if(m.getLayer('earthline-nl-regis-samples'))m.setLayoutProperty('earthline-nl-regis-samples','visibility',nlCurrent&&!propertyActive&&window.EARTHLINE_REGIS_20261219?.runToken===nlOwner?'visible':'none')}catch(_){}
+    for(const id of ['nl-regis-extent','nl-regis-edge'])try{if(m.getLayer(id))m.setLayoutProperty(id,'visibility',nlCurrent&&!propertyActive&&window.EARTHLINE_REGIS_20261219?.runToken===nlOwner?'visible':'none')}catch(_){}
     const nlVisible=nlCurrent&&!propertyActive&&nlAudit?.runToken===nlOwner&&nlAudit?.state==='official-pdok-map-layer-added';
     for(const id of ['earthline-nl-pdok-groundwater-20261218','earthline-nl-groundwater-name-labels-20261219'])try{if(m.getLayer(id))m.setLayoutProperty(id,'visibility',nlVisible?'visible':'none')}catch(_){}
     if(!nlCurrent&&src&&src._data?.features?.length)aquiferCache=src._data;
@@ -38413,7 +38431,22 @@ html[data-earthline-analysis-tier="property"] #earthlineDiagramLegend16080{displ
   function openSuggestions16233(){if(!searchEngaged16233)return;const menu=document.getElementById('earthlineSearchSuggestions15970');if(!menu)return;positionSuggestions16233();if(menu.querySelector('button'))menu.classList.add('open')}
   function bindSearchSuggestions16233(){const input=document.getElementById('searchInput'),menu=document.getElementById('earthlineSearchSuggestions15970');if(!input||!menu||input.dataset.earthline16233Bound==='1')return;input.dataset.earthline16233Bound='1';for(const ev of ['focus','pointerdown'])input.addEventListener(ev,()=>{searchEngaged16233=true;setTimeout(openSuggestions16233,0)});input.addEventListener('input',()=>{if(document.documentElement.dataset.earthlineSuggestionCommit16246==='1'){searchEngaged16233=false;closeSuggestions16233();return;}searchEngaged16233=true;setTimeout(openSuggestions16233,0)});input.addEventListener('keydown',e=>{if(e.key==='Enter')closeSuggestions16233();if(e.key==='Escape'){searchEngaged16233=false;closeSuggestions16233()}});menu.addEventListener('click',()=>{searchEngaged16233=false;closeSuggestions16233()});document.addEventListener('pointerdown',e=>{if(e.target===input||e.target.closest('#earthlineSearchSuggestions15970'))return;searchEngaged16233=false;closeSuggestions16233()},true);const mo=new MutationObserver(()=>{if(!searchEngaged16233)closeSuggestions16233();else positionSuggestions16233()});mo.observe(menu,{attributes:true,attributeFilter:['class'],childList:true,subtree:true});for(const delay of [0,80,300,900])setTimeout(()=>{if(!searchEngaged16233)closeSuggestions16233()},delay)}
   function propertyTargetLabel16233(target){if(target&&target.code)return String(target.code)+' · ANALYZE · 20 ACRES';if(target&&Number.isFinite(Number(target.lat))&&Number.isFinite(Number(target.lng)))return 'CROSSHAIR · '+Number(target.lat).toFixed(5)+', '+Number(target.lng).toFixed(5)+' · 20 ACRES';return 'PROPERTY SEARCH · 20 ACRES'}function propertyTargetMarkup16871(target){const lang=String(window.EARTHLINE_LANGUAGE_16488||'en'),raw=propertyTargetLabel16233(target);let s=raw;if(lang==='es')s=s.replace('CROSSHAIR','PUNTO DE MIRA').replace('ANALYZE','ANALIZAR').replace('PROPERTY SEARCH','BÚSQUEDA DE PROPIEDAD');else if(lang==='vi')s=s.replace('CROSSHAIR','TÂM NGẮM').replace('ANALYZE','PHÂN TÍCH').replace('PROPERTY SEARCH','TÌM KHU ĐẤT');else if(lang==='th')s=s.replace('CROSSHAIR','เป้าเล็ง').replace('ANALYZE','วิเคราะห์').replace('PROPERTY SEARCH','ค้นหาพื้นที่');return s.replace(/20 ACRES/g,'<strong class="earthline-acres-16871">20 ACRES</strong>')}window.earthlinePropertyTargetMarkup16871=propertyTargetMarkup16871;
-  function setPropertyTarget16201(target,options={}){if(!target||!Number.isFinite(Number(target.lng))||!Number.isFinite(Number(target.lat)))return false;const displayed16347=window.EARTHLINE_DISPLAYED_RUN_16151||window.EARTHLINE_DISPLAYED_RUN_16147||null,displayedTier16347=String(displayed16347&&(displayed16347.tier||displayed16347.mode)||'').toLowerCase(),parentRunToken16347=target.parentRunToken?String(target.parentRunToken):(target.code&&displayedTier16347==='regional'?String(displayed16347&&displayed16347.runToken||''):'');window.EARTHLINE_PROPERTY_TARGET_16201={lng:Number(target.lng),lat:Number(target.lat),source:String(target.source||'crosshair'),code:target.code?String(target.code):'',score:Number(target.score||0),parentRunToken:parentRunToken16347||'',at:new Date().toISOString()};if(window.EARTHLINE_PROPERTY_TARGET_16201.code){try{if(typeof earthlinePrewarmPropertyDem16297==='function')void earthlinePrewarmPropertyDem16297(Number(target.lat),Number(target.lng));}catch(_){}}try{if(typeof window.earthlinePrefetchVermontAuthority16263==='function'&&typeof earthlineRectangleAround==='function'){const boundary16466=earthlineRectangleAround(Number(target.lng),Number(target.lat),20);void window.earthlinePrefetchVermontAuthority16263(boundary16466,M.searchGen);}}catch(_){}const b=document.getElementById('earthlineDeclareProperty16169');if(b){ensureOrb16233('earthlineDeclareProperty16169');let span=b.querySelector('span:last-child');if(!span){span=document.createElement('span');b.appendChild(span)}span.dataset.crosshair16247=window.EARTHLINE_PROPERTY_TARGET_16201.code?'0':'1';if(b.dataset.busy!=='1')span.innerHTML=propertyTargetMarkup16871(window.EARTHLINE_PROPERTY_TARGET_16201);b.disabled=false;b.setAttribute('aria-disabled','false')}const ctx=document.getElementById('earthlinePropertyContext16233');if(ctx){ctx.textContent=window.EARTHLINE_PROPERTY_TARGET_16201.code?'Selected regional corridor '+window.EARTHLINE_PROPERTY_TARGET_16201.code:'Current fixed crosshair target';ctx.classList.add('visible')}document.documentElement.classList.add('earthline-property-ready-16188');if(options.openPanel!==false)setPanel16188(true);if(options.scroll)document.getElementById('earthlinePropertySection16188')?.scrollIntoView({block:'start',behavior:'smooth'});return true}
+  function nlCrosshair20261219(m){
+    const el=document.getElementById('earthlineCenterTarget15782'),r=el?.getBoundingClientRect(),canvas=m?.getCanvas?.()?.getBoundingClientRect();
+    if(r?.width&&r.height&&canvas?.width&&canvas.height&&m.unproject){
+      const x=r.left+r.width/2-canvas.left,y=r.top+r.height/2-canvas.top;
+      if(x>=0&&x<=canvas.width&&y>=0&&y<=canvas.height)return m.unproject([x,y]);
+    }
+    return m?.getCenter?.();
+  }
+  function setPropertyTarget16201(target,options={}){
+    if(target&&!target.code&&['country-center','crosshair','crosshair-user-drag-16414'].includes(target.source)&&window.EARTHLINE_ACTIVE_COUNTRY_PACKAGE_16845?.countryCode==='nl'&&document.documentElement.dataset.earthlineAnalysisTier!=='property'){
+      const point=nlCrosshair20261219(panelMap16188());
+      if(!point)return false;
+      window.EARTHLINE_COUNTRY_TARGET_LOCK_16845=false;
+      target={...target,source:'crosshair',lat:point.lat,lng:point.lng};
+    }
+    if(!target||!Number.isFinite(Number(target.lng))||!Number.isFinite(Number(target.lat)))return false;const displayed16347=window.EARTHLINE_DISPLAYED_RUN_16151||window.EARTHLINE_DISPLAYED_RUN_16147||null,displayedTier16347=String(displayed16347&&(displayed16347.tier||displayed16347.mode)||'').toLowerCase(),parentRunToken16347=target.parentRunToken?String(target.parentRunToken):(target.code&&displayedTier16347==='regional'?String(displayed16347&&displayed16347.runToken||''):'');window.EARTHLINE_PROPERTY_TARGET_16201={lng:Number(target.lng),lat:Number(target.lat),source:String(target.source||'crosshair'),code:target.code?String(target.code):'',score:Number(target.score||0),parentRunToken:parentRunToken16347||'',at:new Date().toISOString()};if(window.EARTHLINE_PROPERTY_TARGET_16201.code){try{if(typeof earthlinePrewarmPropertyDem16297==='function')void earthlinePrewarmPropertyDem16297(Number(target.lat),Number(target.lng));}catch(_){}}try{if(typeof window.earthlinePrefetchVermontAuthority16263==='function'&&typeof earthlineRectangleAround==='function'){const boundary16466=earthlineRectangleAround(Number(target.lng),Number(target.lat),20);void window.earthlinePrefetchVermontAuthority16263(boundary16466,M.searchGen);}}catch(_){}const b=document.getElementById('earthlineDeclareProperty16169');if(b){ensureOrb16233('earthlineDeclareProperty16169');let span=b.querySelector('span:last-child');if(!span){span=document.createElement('span');b.appendChild(span)}span.dataset.crosshair16247=window.EARTHLINE_PROPERTY_TARGET_16201.code?'0':'1';if(b.dataset.busy!=='1')span.innerHTML=propertyTargetMarkup16871(window.EARTHLINE_PROPERTY_TARGET_16201);b.disabled=false;b.setAttribute('aria-disabled','false')}const ctx=document.getElementById('earthlinePropertyContext16233');if(ctx){ctx.textContent=window.EARTHLINE_PROPERTY_TARGET_16201.code?'Selected regional corridor '+window.EARTHLINE_PROPERTY_TARGET_16201.code:'Current fixed crosshair target';ctx.classList.add('visible')}document.documentElement.classList.add('earthline-property-ready-16188');if(options.openPanel!==false)setPanel16188(true);if(options.scroll)document.getElementById('earthlinePropertySection16188')?.scrollIntoView({block:'start',behavior:'smooth'});return true}
   if(!window.EARTHLINE_COUNTRY_CROSSHAIR_UNLOCK_BOUND_16845){
   window.EARTHLINE_COUNTRY_CROSSHAIR_UNLOCK_BOUND_16845=true;
   document.addEventListener('pointerdown',function(ev){
