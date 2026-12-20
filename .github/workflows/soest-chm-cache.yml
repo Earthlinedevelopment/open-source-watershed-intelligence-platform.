@@ -1,0 +1,36 @@
+name: soest-chm-cache
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/soest-chm-cache.yml]
+permissions: {contents: read}
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q rasterio
+          python - <<'PY'
+          import rasterio as r, numpy as np,os
+          from rasterio.warp import transform_bounds
+          from rasterio.windows import from_bounds,Window
+          with r.open('/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1202021113.tif') as ds:
+              print('RESULT',ds.shape,ds.crs,ds.dtypes,ds.bounds)
+              w=from_bounds(*transform_bounds('EPSG:4326',ds.crs,5.275,52.123,5.301,52.142),transform=ds.transform).round_offsets().round_lengths()
+              data=ds.read(1,window=w)
+              print('RESULT',w,data.shape,data.max())
+              assert data.shape==(w.height,w.width) and data.max()>0
+              with r.open('soest-chmv2.tif','w',driver='GTiff',crs=ds.crs,transform=ds.window_transform(w),count=1,width=w.width,height=w.height,dtype=data.dtype,tiled=True,compress='deflate') as out:
+                  out.write(data,1)
+                  out.update_tags(TIFFTAG_IMAGEDESCRIPTION='Soest lossless crop. Meta and World Resources Institute (WRI) 2026, Version 2 High Resolution Canopy Height Maps CHMv2. Source imagery © 2016 Vantor. Accessed 19 December 2026. https://registry.opendata.aws/dataforgood-fb-forestsv2/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/')
+              with r.open('soest-chmv2.tif') as f:assert np.array_equal(f.read(1),data)
+              print('RESULT',os.stat('soest-chmv2.tif').st_size)
+              assert os.stat('soest-chmv2.tif').st_size<35000000
+          PY
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add soest-chmv2.tif
+          git commit -m 'Cache lossless Soest CHMv2 window for nearby parcel queries (Meta/WRI CC BY 4.0)'
+          git push origin HEAD:repair/nl-crosshair-20261219
