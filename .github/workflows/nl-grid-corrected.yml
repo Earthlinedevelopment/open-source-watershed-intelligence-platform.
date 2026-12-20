@@ -1,0 +1,80 @@
+name: nl-grid-corrected
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/nl-grid-corrected.yml]
+permissions: {contents: read}
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q pyproj shapely rasterio
+          python3 - <<'PY'
+          from pathlib import Path
+          import requests,re,json,math,time
+          from pyproj import Transformer
+          from requests.adapters import HTTPAdapter
+          from urllib3.util.retry import Retry
+          s=requests.Session()
+          s.mount('https://',HTTPAdapter(max_retries=Retry(total=3,backoff_factor=1,status_forcelist=[429,500,502,503,504])))
+          import numpy as np
+          from rasterio.features import shapes
+          from rasterio.transform import from_origin
+          from shapely.geometry import shape,mapping
+          from shapely.ops import transform
+          from shapely import make_valid
+          t=Transformer.from_crs(28992,4326,always_xy=True)
+          arr=np.zeros((325,280),dtype='int16')
+          samples=[]
+          units=['']
+          for n in range(0,132,11):
+              url=f'https://www.dinodata.nl/opendap/REGIS/REGIS.nc.ascii?kD[{n}:1:{n+10}][0:10:3249][0:10:2799]'
+              r=s.get(url,timeout=120)
+              r.raise_for_status()
+              lines=r.text.splitlines()
+              print('RESULT',n,len(lines),lines[1][:50],flush=True)
+              assert lines[1].startswith('kD.x, 0, 1000, 2000') and len(lines)==2+325*11
+              for line in lines[2:]:
+                  head,values=line.split(', ',1)
+                  unit,y=re.search(r'kD.layer="([^"]+)"\]\[kD.y=(\d+)\]',head).groups()
+                  if not re.search(r'[zq]\d*$',unit):continue
+                  if unit not in units:units.append(unit)
+                  v=np.fromstring(values,sep=',')
+                  assert len(v)==280
+                  assert 300000<=int(y)<=624000 and int(y)%1000==0
+                  row=arr[(624000-int(y))//1000]
+                  new=(row==0)&(v>0)&(v<1e7)
+                  if int(y)%5000==0:
+                      for j in np.where(new)[0]:
+                          if j%5==0:
+                              lon,lat=t.transform(int(j)*1000,int(y))
+                              samples.append([round(lon,6),round(lat,6),unit,round(float(v[j]),4)])
+                  row[new]=units.index(unit)
+          assert 32000<np.count_nonzero(arr)<55000
+          print('RESULT controls',[(lon,lat,units[arr[(624000-round(y/1000)*1000)//1000,round(x/1000)]]) for lon,lat in [(5.2913,52.1326),(5.28486,52.13253),(4.9,52.37)] for x,y in [Transformer.from_crs(4326,28992,always_xy=True).transform(lon,lat)]])
+          features=[]
+          def project(x,y,z=None):
+              a,b=t.transform(x,y)
+              return np.round(a,6),np.round(b,6)
+          for geom,value in shapes(arr,mask=arr>0,transform=from_origin(-500,624500,1000,1000)):
+              poly=make_valid(shape(geom))
+              for p in getattr(poly,'geoms',[poly]):
+                  if p.geom_type!='Polygon':continue
+                  g=transform(project,p)
+                  assert g.is_valid
+                  features.append(dict(type='Feature',properties=dict(unit=units[int(value)],cells=round(p.area/1e6)),geometry=mapping(g)))
+          assert sum(f['properties']['cells'] for f in features)==np.count_nonzero(arr)
+          print('RESULT coverage',len(features),np.count_nonzero(arr),len(set(f['properties']['unit'] for f in features)))
+          Path('nl-regis-regional.geojson').write_text(json.dumps(dict(type='FeatureCollection',features=features,attribution='TNO Geological Survey of the Netherlands, REGIS II, https://www.dinodata.nl/opendap/REGIS/REGIS.nc.html, CC BY. First sand or limestone unit in model order with positive kD at 1 km grid samples, approximate regional coverage only.'),separators=(',',':')))
+          assert len(samples)>1400
+          Path('nl-labels.json').write_text(json.dumps(samples,separators=(',',':')))
+          print('RESULT labels',len(samples),min(v[1] for v in samples),max(v[1] for v in samples))
+          PY
+          git config user.name "Earthline CI"
+          git config user.email "actions@users.noreply.github.com"
+          git add nl-regis-regional.geojson nl-labels.json
+          git commit -m "Respect 300000 metre RD northing origin for REGIS grid and align labels"
+          git push origin HEAD:refs/heads/repair/nl-grid-aligned-20261220
