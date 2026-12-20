@@ -1,0 +1,43 @@
+name: regis-align-release
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/regis-align-release.yml]
+permissions: {contents: read}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          test "$(git rev-parse HEAD)" = 72d098b4be006493add2e9394235a1f3ca85fccd
+          git fetch --depth=1 origin 0035c5f358dffdb45fa5217574d952e9a38e0e9c
+          git show FETCH_HEAD:nl-regis-regional.geojson > nl-regis-regional.geojson
+          git show FETCH_HEAD:nl-labels.json > /tmp/nl-labels.json
+          npm install --prefix /tmp/check @turf/boolean-point-in-polygon
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm'),contains=require('/tmp/check/node_modules/@turf/boolean-point-in-polygon').default;
+          const labels=require('/tmp/nl-labels.json'),polys=JSON.parse(fs.readFileSync('nl-regis-regional.geojson')).features;
+          if(labels.length!==1623||polys.length!==4658)throw Error('model count mismatch');
+          for(const [x,y,u] of [...labels,[5.2913,52.1326,'NUSTz1'],[5.28486,52.13253,'NUSTz1']]){
+            if(!polys.some(p=>p.properties.unit===u&&contains([x,y],p)))throw Error('missing '+[x,y,u]);
+          }
+          for(const f of ['index.html','v2/index.html']){
+            let html=fs.readFileSync(f,'utf8');
+            const match=html.match(/"samples":(\[\[3\.955759,51\.220553,.*?\]\])/);
+            if(!match||JSON.parse(match[1]).length!==1625)throw Error(f);
+            html=html.replace(match[1],JSON.stringify(labels)).replace("data:'/nl-regis-regional.geojson'","data:'/nl-regis-regional.geojson?rd=300000'").replace('First positive model kD in layer order per 5 km sample','First transmissive sand or limestone in model order per 5 km sample');
+            for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())new vm.Script(m[1]);
+            fs.writeFileSync(f,html);
+          }
+          console.log('RESULT verified',labels.length,'labels, both Soest parcels');
+          JS
+          git diff --check
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html v2/index.html nl-regis-regional.geojson
+          git commit -m "Correct REGIS northing offset and align kD labels to sampled geological units"
+          git push origin HEAD:pages-live
