@@ -1,0 +1,42 @@
+name: soest-ground-release
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/soest-ground-release.yml]
+permissions: {contents: read}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          test "$(git rev-parse HEAD)" = e71f9d1dd1549cf7ef12a942a92c62d7637105ba
+          git fetch --depth=1 origin d9530454ebff7eca5c61a6489f4061a1704cb882
+          git show FETCH_HEAD:soest-chmv2.tif > soest-chmv2.tif
+          test "$(stat -c %s soest-chmv2.tif)" = 1083549
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const [files,edits] of [[["index.html","v2/index.html"],[["const thr=streamThreshold(),chanThr=thr*3.2,maxS=33;","const thr=streamThreshold(),chanThr=thr*3.2,maxS=4;"],["if(slopePct(gx,gy)>maxS)return false;","if(!(slopePct(gx,gy)<=Math.min(4,maxS)))return false;"],["  const forested=canopy>0.40;","  const forested=canopy>0.40;\n  if(forested)return null;"],["  // Frozen prescription inputs. The additional source masks are observational copies only.","  // Preserve polygon holes (clearings) and clip each source tile to the current parcel grid.\n  const woods=document.createElement('canvas');\n  woods.width=GW;woods.height=GH;\n  const wc=woods.getContext('2d');\n  let woodFeatures=0;\n  if(typeof earthlineMap!=='undefined'&&earthlineMap?.querySourceFeatures){\n    for(const [source,def] of Object.entries(earthlineMap.getStyle()?.sources||{})){\n      if(def.type!=='vector')continue;\n      for(const sourceLayer of ['landuse','landcover']){\n        let features;\n        try{features=earthlineMap.querySourceFeatures(source,{sourceLayer})}catch(_){continue}\n        for(const f of features||[]){\n          if(![f.properties?.class,f.properties?.type].some(v=>/^(wood|forest|woodland)$/i.test(v)))continue;\n          const g=f.geometry;\n          for(const rings of g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[]){\n            wc.beginPath();\n            for(const ring of rings){\n              for(let k=0;k<ring.length;k++){\n                const point=earthlineLngLatToGrid(...ring[k]);\n                if(k)wc.lineTo(...point);else wc.moveTo(...point);\n              }\n              wc.closePath();\n            }\n            wc.fill('evenodd');woodFeatures++;\n          }\n        }\n      }\n    }\n  }\n  const woodland=wc.getImageData(0,0,GW,GH).data;\n  let wooded=0,steep=0;\n  for(let i=0;i<N;i++){\n    if(!M.inP[i])continue;\n    if(woodland[4*i+3]){vectorSeed15843[i]=1;hardSeed[i]=1;wooded++}\n  }\n  M.propertyGroundScreen={woodFeatures,wooded,steep,lat:M.centerLat,lng:M.centerLng};\n  // Frozen prescription inputs. The additional source masks are observational copies only."],["    if(hardBuffered[i]||waterBuffered[i])mask[i]=1;","    if(M.inP[i]&&!(slopePct(i%GW,Math.floor(i/GW))<=4)){\n      mask[i]=core[i]=1;M.propertyGroundScreen.steep++;\n    }\n    if(hardBuffered[i]||waterBuffered[i])mask[i]=1;"]]],[["earthline-elder-worker-17129.js"],[["  let tif,image;\n  try{\n    tif=await fromUrl(transport,{cacheSize:32});\n    image=await tif.getImage();\n  }catch(err){\n    return {features:[],tile:{quadkey:q,status:\"NO_TILE\",error:String(err?.message||err)}};\n  }\n","  let image;\n  try{\n    if(!images.has(q)){\n      const promise=fromUrl(transport,{cacheSize:128}).then(t=>t.getImage());\n      images.set(q,promise);\n      if(images.size>2)images.delete(images.keys().next().value);\n    }\n    image=await images.get(q);\n  }catch(err){images.delete(q);throw err}\n"],["let pyReady=null;","const images=new Map();\nlet pyReady=null;"],["const screenRaw=await image.readRasters","const screenRead=image.readRasters"],["const nativeRaw=await image.readRasters","const nativeRead=image.readRasters"],["  const screen=f32(screenRaw),native=f32(nativeRaw);","  let screenRaw,nativeRaw;\n  try{[screenRaw,nativeRaw]=await Promise.all([screenRead,nativeRead])}\n  catch(err){images.delete(q);throw err}\n  const screen=f32(screenRaw),native=f32(nativeRaw);\n  py=await py;"],["  const py=await ensurePy();","  const py=ensurePy();py.catch(()=>{});"],["  const run=detectionQueue.then(()=>detect(normalized,opts));","  // Only synchronous Python calls below the raster reads touch shared files.\n  const run=detect(normalized,opts);"],["  detectionQueue=run.catch(()=>{});",""],["let detectionQueue=Promise.resolve();",""],["different AOIs\n   are serialized because Pyodide uses a shared in-memory filesystem.","different AOIs may read in parallel."],["  return pyReady;\n}","  try{return await pyReady}catch(e){pyReady=null;throw e}\n}"],["import { fromUrl }","import { fromUrl, fromArrayBuffer }"],["const images=new Map();","// Native CHMv2 pixels, losslessly cropped from Meta/WRI 2026, imagery © 2016 Vantor.\n // https://registry.opendata.aws/dataforgood-fb-forestsv2/ (CC BY 4.0)\nlet soest;\nasync function localCanopy(q,bbox){\n  if(q!=='1202021113'||bbox[0]<5.277||bbox[1]<52.125||bbox[2]>5.299||bbox[3]>52.140)return null;\n  try{\n    soest??=fetch('/soest-chmv2.tif').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(b=>fromArrayBuffer(b)).then(t=>t.getImage());\n    const im=await soest,w=projectedWindow(im,bbox);\n    const margin=Math.max(64,Math.ceil(60/Math.max(.01,Math.abs(w.rx),Math.abs(w.ry))));\n    if(w.col0>=margin&&w.row0>=margin&&w.col0+w.ww+margin<=im.getWidth()&&w.row0+w.wh+margin<=im.getHeight())return im;\n  }catch(_){soest=null}\n  return null;\n}\nconst images=new Map();"],["  let image;\n  try{\n    if(!images.has(q)){","  let image=await localCanopy(q,bbox);\n  if(!image)try{\n    if(!images.has(q)){"]]],[["earthline-elder-restored-17097.js"],[["new Worker('earthline-elder-worker-17129.js'","new Worker('/earthline-elder-worker-17129.js?v=20261220-parcel'"],["    document.addEventListener('pointerdown',e=>{","    document.addEventListener('pointerover',e=>{\n      if(e.target?.closest?.('#earthlineDeclareProperty16169'))void prefetchProperty17174();\n    },true);\n    document.addEventListener('pointerdown',e=>{"],["      schedulePropertyPrime17212();\n    },true);","      void prefetchProperty17174();\n    },true);\n    document.addEventListener('click',e=>{\n      const b=e.target?.closest?.('#earthlineDeclareProperty16169');\n      if(b&&!b.disabled)schedulePropertyPrime17212();\n    },true);"],["const pending=elderTierM94()==='property'&&window.EARTHLINE_ELDER_TREE_LAST_17097?.state==='property-pending';","const pending=window.EARTHLINE_ELDER_TREE_LAST_17097?.state==='property-pending';"]]]]){
+            for(const f of files){
+              let s=fs.readFileSync(f,'utf8');
+              for(const [a,b] of edits){if(s.split(a).length!==2)throw Error(f+a);s=s.replace(a,()=>b)}
+              if(f.endsWith('html'))for(const m of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())new vm.Script(m[1]);
+              if(f==='index.html')s=s.replace('earthline-elder-restored-17097.js?v=20261128-retry','earthline-elder-restored-17097.js?v=20261220-parcel');
+              if(f.endsWith('html'))console.log('RESULT',f,s.match(/<script[^>]*elder[^>]*>/gi),s.slice(-230));
+              fs.writeFileSync(f,s)
+            }
+          }
+          JS
+          node --input-type=module --check < earthline-elder-worker-17129.js
+          node --check earthline-elder-restored-17097.js
+          git diff --check
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git restore earthline-elder-worker-17129.js
+          git add earthline-elder-restored-17097.js
+          git add index.html v2/index.html soest-chmv2.tif
+          git commit -m "Exclude woodland and slopes above four percent from Property, stage Soest CHMv2 raster"
+          git push origin HEAD:pages-live
