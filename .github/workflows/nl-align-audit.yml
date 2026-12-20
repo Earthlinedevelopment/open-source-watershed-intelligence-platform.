@@ -1,0 +1,18 @@
+name: nl-align-audit
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/nl-align-audit.yml]
+permissions: {contents: read}
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          git ls-files | grep -Ei 'netherland|nl-|regis|nederland|country.*(json|geo)' | head -60
+          curl -fsSL https://www.dinodata.nl/opendap/REGIS/REGIS.nc.das | grep -Ei 'offset|range|projection|coordinate|origin|axis|300000|325000|620000|625000|resolution|geospatial' | head -70
+          curl -fsSL 'https://www.dinodata.nl/opendap/REGIS/REGIS.nc.ascii?x[0:100:2799],y[0:100:3249]' -g | head -c 1100
+          curl -fsSL 'https://api.pdok.nl/kadaster/bestuurlijkegebieden/ogc/v1/collections' | python -c "import sys,json;print([i['id'] for i in json.load(sys.stdin)['collections']])"
