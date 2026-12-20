@@ -31023,11 +31023,11 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     // First positive model kD in layer order per 5 km sample. No interpolation or recharge inference.
     const units=nlData20261219.samples.filter(([x,y])=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]);
     const regisId='earthline-nl-regis-samples';
-    const geo={type:'FeatureCollection',features:units.map(([x,y,unit,kd])=>({type:'Feature',geometry:{type:'Point',coordinates:[x,y]},properties:{unit,kd,label:'REGIS II · '+unit+'\n'+Number(kd.toPrecision(3))+' m²/d'}}))};
+    const geo={type:'FeatureCollection',features:units.map(([x,y,unit,kd])=>({type:'Feature',geometry:{type:'Point',coordinates:[x,y]},properties:{unit,kd,label:'REGIS II · '+unit+'\nkD '+Number(kd.toPrecision(3))+' m²/d'}}))};
     if(mm.getSource(regisId))mm.getSource(regisId).setData(geo);
     else mm.addSource(regisId,{type:'geojson',data:geo});
     if(!mm.getLayer(regisId))mm.addLayer({id:regisId,type:'symbol',source:regisId,
-      layout:{'text-field':['get','label'],'text-size':11,'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],'text-padding':['interpolate',['linear'],['zoom'],5,64,8,34,11,10],'text-allow-overlap':false},
+      layout:{'text-field':['get','label'],'text-size':12,'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],'text-padding':['interpolate',['linear'],['zoom'],5,40,8,22,11,10],'text-allow-overlap':false},
       paint:{'text-color':'#ffe1a1','text-halo-color':'#09202d','text-halo-width':1.8}});
     mm.setLayoutProperty(regisId,'visibility','visible');
     window.EARTHLINE_REGIS_20261219={runToken,count:units.length};
@@ -31113,6 +31113,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
           'text-halo-width':2.5,'text-halo-blur':0.25}
       });
       else mm.setLayoutProperty(labelId,'visibility','visible');
+      mm.moveLayer(regisId);
       mm.moveLayer(labelId);
       window.EARTHLINE_NL_GROUNDWATER_LABEL_AUDIT_20261219={
         runToken,source:'PDOK GetFeatureInfo verified 2026-12-19',count:labels.features.length,
