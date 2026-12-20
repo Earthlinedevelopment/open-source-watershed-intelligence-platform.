@@ -1,0 +1,45 @@
+name: nl-spacing-test
+on:
+  push:
+    branches: [repair/nl-legibility-20261219]
+    paths: [.github/workflows/nl-spacing-test.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [candidate, v2]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          import fs from 'node:fs';
+          const mode=process.env.MODE, path=mode==='v2'?'v2/':'',url='https://earthlinedevelopment.org/'+path+'?nl-visual='+Date.now();
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1272,height:588}});
+          if(mode!=='baseline'){
+            let html=fs.readFileSync(path+'index.html','utf8');
+            for(const [a,b] of [["'text-size':11,'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],'text-padding':['interpolate',['linear'],['zoom'],5,64,8,34,11,10]","'text-size':12,'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],'text-padding':['interpolate',['linear'],['zoom'],5,40,8,22,11,10]"],["label:'REGIS II · '+unit+'\\n'+Number(kd.toPrecision(3))","label:'REGIS II · '+unit+'\\nkD '+Number(kd.toPrecision(3))"],["      mm.moveLayer(labelId);\n      window.EARTHLINE_NL_GROUNDWATER_LABEL_AUDIT_20261219","      mm.moveLayer(regisId);\n      mm.moveLayer(labelId);\n      window.EARTHLINE_NL_GROUNDWATER_LABEL_AUDIT_20261219"]]){if(html.split(a).length!==2)throw Error(a);html=html.replace(a,b)}
+            await page.route(url,r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));
+          }
+          await page.goto(url,{waitUntil:'domcontentloaded'});
+          await page.locator('#searchInput').fill('netherlands country');
+          await page.locator('#searchInput').press('Escape');
+          await page.locator('#runBtn').press('Enter');
+          await page.waitForFunction(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.contextComplete||window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970,null,{timeout:90000});
+          await page.waitForTimeout(4500);
+          const result=await page.evaluate(()=>{const m=earthlineMap;return {error:window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970,zoom:m.getZoom(),regis:m.queryRenderedFeatures({layers:['earthline-nl-regis-samples']}).map(x=>x.properties.label),pdok:m.queryRenderedFeatures({layers:['earthline-nl-groundwater-name-labels-20261219']}).length}});
+          console.log('RESULT',JSON.stringify(result));
+          const img=(await page.screenshot({type:'jpeg',quality:72})).toString('base64');
+          for(let i=0;i<img.length;i+=6000)console.log('IMG',img.slice(i,i+6000));
+          await browser.close();
+          if(result.error||!result.regis.length)process.exitCode=1;
+          JS
+          node test.mjs
+        env:
+          MODE: ${{ matrix.mode }}
