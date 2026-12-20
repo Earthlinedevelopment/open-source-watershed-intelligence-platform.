@@ -1,0 +1,31 @@
+name: nl-mask-audit
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/nl-mask-audit.yml]
+permissions: {contents: read}
+jobs:
+  mask:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          pip install -q shapely pyproj
+          python - <<'PY'
+          import requests,json,shapely as sh,re
+          url='https://gisco-services.ec.europa.eu/distribution/v2/countries/geojson/CNTR_RG_01M_2024_4326.geojson'
+          data=requests.get(url).json()
+          land=sh.union_all([sh.geometry.shape(f['geometry']) for f in data['features'] if f['properties']['CNTR_ID']=='NL'])
+          src=json.load(open('nl-regis-regional.geojson'))
+          polys=[sh.geometry.shape(f['geometry']) for f in src['features']]
+          extent=sh.union_all(polys)
+          print('RESULT',land.bounds,extent.bounds,land.intersection(extent).area/land.area,extent.intersection(land).area/extent.area)
+          for g in sorted(extent.geoms,key=lambda g:-g.area)[:8]:print('RESULT',g.bounds,g.area)
+          html=open('index.html').read()
+          obj=json.JSONDecoder().raw_decode(html.split('const nlData20261219=')[1])[0]
+          for k in ('towns','samples'):
+              pts=[sh.Point(*row[3:5] if k=='towns' else row[:2]) for row in obj[k]]
+              print('RESULT',k,len(pts),sum(sh.covers(land,pts)),sum(sh.covers(extent,pts)))
+          PY
