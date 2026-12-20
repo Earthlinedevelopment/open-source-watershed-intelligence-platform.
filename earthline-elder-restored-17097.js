@@ -395,7 +395,7 @@
     const wrap=document.querySelector('.earthline-recharge-gauge-wrap-16488');if(!wrap)return false;
     let el=document.getElementById('earthlineElderTreesGauge17097');
     if(!el){el=document.createElement('div');el.id='earthlineElderTreesGauge17097';el.style.cssText='margin-top:3px;color:#2f5b3c;font:900 10.5px/1.25 "Noto Sans",system-ui,sans-serif;text-align:center;letter-spacing:.1px';wrap.appendChild(el)}
-    const pending=elderTierM94()==='property'&&window.EARTHLINE_ELDER_TREE_LAST_17097?.state==='property-pending';
+    const pending=window.EARTHLINE_ELDER_TREE_LAST_17097?.state==='property-pending';
     el.textContent=pending?'Elder Trees: Finding trees…':'Elder Trees: '+summary.evidenceLabel+(summary.coverageKnown&&summary.partial?' · current Earthline coverage':'');
     return true;
   }
@@ -492,7 +492,7 @@
   function dynamicKey(b){return Array.isArray(b)?b.map(v=>Number(v).toFixed(6)).join(','):''}
   function dynamicWorker(){
     if(state.dynamic.worker)return state.dynamic.worker;
-    const w=new Worker('earthline-elder-worker-17129.js',{type:'module'});
+    const w=new Worker('/earthline-elder-worker-17129.js?v=20261220-parcel',{type:'module'});
     w.onmessage=e=>{
       const id=e.data?.id,p=state.dynamic.pending.get(id);
       if(!p)return;
@@ -785,10 +785,17 @@
   } /* EARTHLINE_ELDER_IMMEDIATE_PROPERTY_START_17386 */
   function install(){
     wrapCorridor();
+    document.addEventListener('pointerover',e=>{
+      if(e.target?.closest?.('#earthlineDeclareProperty16169'))void prefetchProperty17174();
+    },true);
     document.addEventListener('pointerdown',e=>{
       const b=e.target?.closest?.('#earthlineDeclareProperty16169');
       if(!b||b.disabled)return;
-      schedulePropertyPrime17212();
+      void prefetchProperty17174();
+    },true);
+    document.addEventListener('click',e=>{
+      const b=e.target?.closest?.('#earthlineDeclareProperty16169');
+      if(b&&!b.disabled)schedulePropertyPrime17212();
     },true);
     document.addEventListener('click',click,false);
     window.addEventListener('hashchange',hash,false);
