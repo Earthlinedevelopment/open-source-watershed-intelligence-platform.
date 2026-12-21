@@ -5230,6 +5230,9 @@ async function fetchRealTerrain(lat,lng,myGen=M.searchGen){
   // BUILD-CHECK-15672: the property preview already loaded satellite imagery. During
   // analysis fetch only the DEM unless imagery is genuinely absent, cutting the live
   // analysis request count roughly in half.
+  M.nlGround=null;M.nlContourGrid=null;
+  const pending=window.nlParcelInput;
+  const useDutch=pending&&Math.abs(lat-pending.lat)<1e-6&&Math.abs(lng-pending.lng)<1e-6;
   const dem=await grab(demZ,demT);
   const sat=earthlineMap?null:(M.satCanvas?null:await grab(satZ,satT));
   if(earthlineIsStale(myGen))throw new Error("STALE_SEARCH");
@@ -5247,6 +5250,15 @@ async function fetchRealTerrain(lat,lng,myGen=M.searchGen){
     }
     if((gy&7)===7){earthlineAssertActive15686(myGen);await earthlineCoopYield15686(myGen,"dem");}
   }
+  if(useDutch){
+    const sample=await Promise.race([pending.promise,new Promise(r=>setTimeout(()=>r(null),6500))]);
+    earthlineAssertActive15686(myGen);
+    const dtm=sample?.(GW,GH,M.cellM);
+    if(dtm){
+      for(let k=0;k<N;k++)if(!dtm.missing[k])raw[k]=dtm.z[k];
+      M.nlGround={...dtm,w:GW,h:GH,lat,lng};
+    }
+  }
   let mean=0;
   for(let gy=0;gy<GH;gy++){
     for(let gx=0;gx<GW;gx++){
@@ -5262,6 +5274,7 @@ async function fetchRealTerrain(lat,lng,myGen=M.searchGen){
   }
   mean/=N;
   M.loc.elevM=Math.round(mean);
+  if(useDutch)M.nlContourGrid={w:GW,h:GH,z:new Float32Array(M.h),missing:M.nlGround?.missing||new Uint8Array(N),ahn:!!M.nlGround};
   for(let i=0;i<N;i++)M.h[i]-=mean;
   if(sat){
     const wPx=GW*M.cellM/mppS, hPx=GH*M.cellM/mppS;
@@ -5402,7 +5415,7 @@ async function buildTerrain(myGen=M.searchGen){
       earthlineProgress("dem","loading a bounded elevation tile set…");
       await earthlineTimed("Terrain-RGB direct DEM",()=>fetchRealTerrain(M.centerLat,M.centerLng,myGen));
       if(earthlineIsStale(myGen))return false;
-      M.demSource="Mapbox Terrain-RGB";M.realMode=true;liveOk=true;
+      M.demSource=M.nlGround?'AHN DTM (PDOK) · Mapbox fill excluded from siting':'Mapbox Terrain-RGB';M.realMode=true;liveOk=true;
     }catch(err){
       if(err&&err.message==="STALE_SEARCH")return false;
       console.warn("[Earthline] direct Terrain-RGB unavailable",err);
@@ -10361,7 +10374,7 @@ function earthlineBuildNoBuildMask(){
   // Frozen prescription inputs. The additional source masks are observational copies only.
   for(let i=0;i<N;i++){
     if(!M.inP[i])continue;
-    if(vector[i]){vectorSeed15843[i]=1;hardSeed[i]=1;}
+    if(vector[i]||M.nlGround?.missing[i]){vectorSeed15843[i]=1;hardSeed[i]=1;}
     if(hasImperv&&Number(_impervData[i]||0)>=0.60){imperviousSeed15843[i]=1;hardSeed[i]=1;}
     if((M.pond&&M.pond[i])||(M.acc&&M.acc[i]>=channelThreshold))waterSeed[i]=1;
   }
@@ -34822,8 +34835,13 @@ html.earthline-map-only-16169 #earthlineMapOnlyExit16169{display:flex;align-item
          cancels, replaces, or increments the scientific run token. */
       earthlinePropertyTrace16319("governed runner promise","enter");
       const parcelID='nl-parcel-regis';
+      window.nlParcelInput=null;
+      for(const id of ['nl-dtm-contours','nl-dtm-contours-text'])if(mp.getLayer(id))mp.setLayoutProperty(id,'visibility','none');
       for(const id of [parcelID,parcelID+'-label'])if(mp.getLayer(id))mp.setLayoutProperty(id,'visibility','none');
       const inNL=site.lng>=3.3&&site.lng<=7.25&&site.lat>=50.70&&site.lat<=53.65;
+      const nativeModule=inNL?import('/nl-property.mjs?v=1').catch(e=>{console.warn('NL module',e);return null}):null;
+      const nativeWater=inNL?nativeModule.then(lib=>lib?.water(site.lng,site.lat)).catch(e=>{console.warn('NL water',e);return null}):null;
+      if(inNL)window.nlParcelInput={lat:site.lat,lng:site.lng,promise:nativeModule.then(lib=>lib?.terrain(site.lng,site.lat)).catch(e=>{console.warn('NL terrain',e);return null})};
       const model=inNL?(window.nlPropertyGrid??=fetch('/nl-regis-regional.geojson?rd=300000').then(r=>r.json()).catch(()=>{window.nlPropertyGrid=null;return null})):null;
       window.soestCanopy=null;
       if(site.lng>5.278&&site.lng<5.298&&site.lat>52.125&&site.lat<52.140){
@@ -34854,7 +34872,12 @@ html.earthline-map-only-16169 #earthlineMapOnlyExit16169{display:flex;align-item
       earthlinePropertyTrace16319("publishPropertyDisplay16220","exit",{ok:!!propertyDisplay16220&&propertyDisplay16220.ok===true});
       if(!propertyDisplay16220.ok){const reason='the governed Property result did not have a committed, exclusion-verified safety lock';status('PROPERTY ANALYSIS STOPPED SAFELY — '+reason+'.','failed');setTierNotice('focus','');setAudit({settled:true,result:false,timedOut:false,error:reason,sourceEvidence:propertyEvidenceSnapshot16206(),publicationAudit:window.EARTHLINE_PROPERTY_PUBLICATION_AUDIT_16220||null,stageTimings:Object.assign({},m.lastTiming||{}),elapsedSeconds:Math.round((performance.now()-started)/1000),settledAt:new Date().toISOString()});return false;}
       const count=Number(propertyDisplay16220.counts.safeCount||0);
-      if(model)model.then(grid=>{
+      if(nativeModule)nativeModule.then(lib=>{
+        if(lib&&serial===runSerial&&document.documentElement.dataset.earthlineAnalysisTier==='property'&&m.nlContourGrid)
+          lib.contours(mp,{...m.nlContourGrid,inside:m.inP,ll:earthlineGridToLngLat});
+      }).catch(e=>console.warn('NL contours',e));
+      if(model)Promise.all([model,nativeWater]).then(([grid,fine])=>{
+        if(fine)grid=fine.grid;
         if(!grid||serial!==runSerial||document.documentElement.dataset.earthlineAnalysisTier!=='property')return;
         const inside=ring=>{
           let hit=false;
@@ -34867,9 +34890,12 @@ html.earthline-map-only-16169 #earthlineMapOnlyExit16169{display:flex;align-item
         const match=grid.features.find(f=>inside(f.geometry.coordinates[0])&&!f.geometry.coordinates.slice(1).some(inside));
         if(!match)return;
         const label=parcelID+'-label',unit=match.properties.unit;
-        if(!mp.getSource(parcelID))mp.addSource(parcelID,{type:'geojson',data:grid,tolerance:0.2});
+        if(!mp.getSource(parcelID))mp.addSource(parcelID,{type:'geojson',data:grid,tolerance:0.2,attribution:'TNO Geological Survey of the Netherlands · REGIS II model'});else mp.getSource(parcelID).setData(grid);
         if(!mp.getLayer(parcelID))mp.addLayer({id:parcelID,source:parcelID,type:'fill',paint:{'fill-color':'#ffac31','fill-opacity':0.12,'fill-outline-color':'#ffbd52'}},mp.getStyle().layers.find(l=>l.type==='symbol')?.id);
-        const point={type:'Feature',geometry:{type:'Point',coordinates:[site.lng,site.lat+103/111320]},properties:{label:'REGIS II · '+unit+' · Regional aquifer model (1 km)'+(count?'':'\nNo qualifying swales after site screening')}};
+        mp.setPaintProperty(parcelID,'fill-color',fine?['interpolate',['linear'],['get','kd'],0,'#ffed9c',20,'#ffac31',100,'#ee7711',400,'#dd5212']:'#ffac31');
+        mp.setPaintProperty(parcelID,'fill-opacity',fine?0.19:0.12);
+        const evidence=fine?'AQUIFER · REGIS II · '+fine.unit+'\nModelled kD '+Number(fine.kd.toPrecision(3))+' m²/d · 100 m grid':'REGIS II · '+unit+' · Regional model (1 km)';
+        const point={type:'Feature',geometry:{type:'Point',coordinates:[site.lng,site.lat+101/111320]},properties:{label:evidence+(count?'':'\nNo swale fits the 4% limit and site exclusions')}};
         if(mp.getSource(label))mp.getSource(label).setData(point);else mp.addSource(label,{type:'geojson',data:point});
         if(!mp.getLayer(label))mp.addLayer({id:label,source:label,type:'symbol',layout:{'text-field':['get','label'],'text-size':13,'text-max-width':25,'text-allow-overlap':true,'text-ignore-placement':true},paint:{'text-color':'#ffe1a1','text-halo-color':'#09202d','text-halo-width':2}});
         for(const id of [parcelID,label])mp.setLayoutProperty(id,'visibility','visible');
@@ -37338,7 +37364,7 @@ ${finalSourcesPage16864(data)}
     const src=m.getSource?.('el-live-aquifer-15970');
     const nlOwner=window.EARTHLINE_NL_SOURCE_OWNER_20261219;
     const nlCurrent=!!nlOwner&&String(nlOwner)===String(window.EARTHLINE_ACTIVE_RUN_TOKEN_16151||'');
-    if(!propertyActive)for(const id of ['nl-parcel-regis','nl-parcel-regis-label'])if(m.getLayer(id))m.setLayoutProperty(id,'visibility','none');
+    if(!propertyActive)for(const id of ['nl-parcel-regis','nl-parcel-regis-label','nl-dtm-contours','nl-dtm-contours-text'])if(m.getLayer(id))m.setLayoutProperty(id,'visibility','none');
     const nlAudit=window.EARTHLINE_NL_GROUNDWATER_AUDIT_20261218;
     try{if(m.getLayer('earthline-nl-regis-samples'))m.setLayoutProperty('earthline-nl-regis-samples','visibility',nlCurrent&&!propertyActive&&window.EARTHLINE_REGIS_20261219?.runToken===nlOwner?'visible':'none')}catch(_){}
     for(const id of ['nl-regis-extent','nl-regis-edge'])try{if(m.getLayer(id))m.setLayoutProperty(id,'visibility',nlCurrent&&!propertyActive&&window.EARTHLINE_REGIS_20261219?.runToken===nlOwner?'visible':'none')}catch(_){}
