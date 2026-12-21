@@ -1,0 +1,18 @@
+name: soest-native-probe
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/soest-native-probe.yml]
+permissions: {contents: read}
+jobs:
+  layers:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for f in GEOTIFF image/tiff; do
+            curl -sSL -D /tmp/h "https://service.pdok.nl/rws/ahn/wcs/v1_0?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage&COVERAGE=dtm_05m&CRS=EPSG:28992&BBOX=148100,462500,148700,463100&WIDTH=300&HEIGHT=300&FORMAT=$f" -o /tmp/g
+            file /tmp/g; if grep -q xml /tmp/g; then head -c 500 /tmp/g;fi
+          done
+          curl -sSLg -D /tmp/h -H 'Origin: https://earthlinedevelopment.org' 'https://www.dinodata.nl/opendap/REGIS/REGIS.nc.ascii?kD[0:1:131][1627:1:1628][1483:1:1484]' -o /tmp/k
+          grep -iE 'access-control|HTTP/' /tmp/h; grep -v '9999, -9999' /tmp/k | head -12
+          curl -sSLg 'https://www.dinodata.nl/opendap/REGIS/REGIS.nc.ascii?x_bounds[1483:1:1484],y_bounds[1627:1:1628]' | head -c 350
