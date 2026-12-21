@@ -384,6 +384,7 @@
         if(m.getLayer?.(LAYER)){
           m.setLayoutProperty?.(LAYER,'visibility','visible');
           m.moveLayer?.(LAYER);
+          if(m.getLayer?.('nl-parcel-regis-label'))m.moveLayer?.('nl-parcel-regis-label');
         }
         m.triggerRepaint?.();
       }catch(_){}
