@@ -1,0 +1,17 @@
+name: soest-dtm-source
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/soest-dtm-source.yml]
+permissions: {contents: read}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sSL -D /tmp/h 'https://service.pdok.nl/rws/ahn/wcs/v1_0?request=GetCapabilities&service=WCS&version=1.0.0' -o /tmp/c
+          grep -i 'access-control' /tmp/h || true
+          head -c 300 /tmp/c; echo
+          grep -i '<.*name>' /tmp/c | tail -25 | cut -c1-160
+          curl -fsSLg 'https://www.dinodata.nl/opendap/REGIS/REGIS.nc.ascii?kD[0:1:2][2070:1:2072][1482:1:1484]' | head -c 600
+          curl -fsSL 'https://www.dinodata.nl/opendap/REGIS/REGIS.nc.dds' | head -c 1100
