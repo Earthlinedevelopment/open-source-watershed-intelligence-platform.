@@ -1,0 +1,38 @@
+name: soest-label-order
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/soest-label-order.yml]
+permissions: {contents: read}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          test "$(git rev-parse HEAD)" = 256f02ed2bcdabc04a8c9cc381c54c3902b907b8
+          python - <<'PY'
+          from pathlib import Path
+          f=Path('earthline-elder-restored-17097.js')
+          s=f.read_text()
+          a='          m.moveLayer?.(LAYER);'
+          assert s.count(a)==1
+          f.write_text(s.replace(a,a+"\n          if(m.getLayer?.('nl-parcel-regis-label'))m.moveLayer?.('nl-parcel-regis-label');"))
+          for path in ('index.html','v2/index.html'):
+              f=Path(path)
+              s=f.read_text()
+              import re
+              s,n=re.subn(r'earthline-elder-restored-17097.js\?v=20261220-cache2?', 'earthline-elder-restored-17097.js?v=regis-order1',s)
+              assert n==1
+              f.write_text(s)
+          PY
+          node --check earthline-elder-restored-17097.js
+          git diff --check
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html v2/index.html earthline-elder-restored-17097.js
+          git commit -m 'Keep parcel groundwater evidence above late tree markers'
+          git push origin HEAD:pages-live
