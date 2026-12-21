@@ -1,0 +1,14 @@
+name: soest-native-grid
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/soest-native-grid.yml]
+permissions: {contents: read}
+jobs:
+  grid:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sSLg 'https://www.dinodata.nl/opendap/REGIS/REGIS.nc.ascii?x_bounds[1483:1:1484][0:1:1],y_bounds[1627:1:1628][0:1:1]' | head -c 350
+          curl -sSLg 'https://www.dinodata.nl/opendap/REGIS/REGIS.nc.ascii?kD[0:1:131][1624:1:1631][1478:1:1488]' | head -c 350
+          curl -sfL 'https://cdn.jsdelivr.net/npm/proj4@2.15.0/+esm' | head -c 250
