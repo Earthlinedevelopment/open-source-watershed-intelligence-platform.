@@ -1,0 +1,77 @@
+name: soest-detector-speed
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/soest-detector-speed.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [candidate]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          pip install -q numpy scipy
+          python - <<'PY'
+          import json,pathlib,numpy as np
+          file=pathlib.Path('tools/elder_trees/chmv2_array_detector_17129.py')
+          old=file.read_text()
+          new=old
+          for a,b in [["            global_col=native_col0+c0+lc\n            global_row=native_row0+r0+lr\n            x=origin_x+(global_col+.5)*resx\n            y=origin_y+(global_row+.5)*resy\n            cx=origin_x+full_col*resx\n            cy=origin_y+full_row*resy\n            dist=((x-cx)**2+(y-cy)**2)**.5\n",""],["        for lr,lc in zip(rows.tolist(),cols.tolist()):","        # Distance is the first tuple key. Evaluate structural scores only for exact distance ties.\n        nearest=[]\n        minimum=float(\"inf\")\n        for lr,lc in zip(rows.tolist(),cols.tolist()):\n            global_col=native_col0+c0+lc\n            global_row=native_row0+r0+lr\n            x=origin_x+(global_col+.5)*resx\n            y=origin_y+(global_row+.5)*resy\n            cx=origin_x+full_col*resx\n            cy=origin_y+full_row*resy\n            dist=((x-cx)**2+(y-cy)**2)**.5\n            if dist<minimum:\n                minimum=dist\n                nearest=[]\n            if dist==minimum:\n                nearest.append((lr,lc,x,y,dist))\n        for lr,lc,x,y,dist in nearest:"]]:
+              assert new.count(a)==1
+              new=new.replace(a,b)
+          a,b={},{}
+          exec(old,a);exec(new,b)
+          rng=np.random.default_rng(99)
+          for i in range(7):
+              data=rng.integers(0,33,(140,140)).astype('float32')
+              if i==0:data.fill(17)
+              if i==1:data.fill(0)
+              data.tofile('/tmp/native')
+              data[20:120,20:120].copy().tofile('/tmp/screen')
+              meta=dict(bbox=[-1,-1,1,1],quadkey='test',source_url='test',res_x=1,res_y=-1,screen_col0=20,screen_row0=20,screen_ww=100,screen_wh=100,native_col0=0,native_row0=0,origin_x=0,origin_y=0)
+              args=['/tmp/screen',100,100,'/tmp/native',140,140,json.dumps(meta),240,True]
+              assert a['detect_from_files'](*args)==b['detect_from_files'](*args)
+          print('RESULT detector 7 identical comparisons')
+          file.write_text(new)
+          PY
+          node - <<'JS'
+          const fs=require('fs'),f='earthline-elder-worker-17129.js';let s=fs.readFileSync(f,'utf8');
+          for(const [a,b] of [["  let tif,image;\n  try{\n    tif=await fromUrl(transport,{cacheSize:32});\n    image=await tif.getImage();\n  }catch(err){\n    return {features:[],tile:{quadkey:q,status:\"NO_TILE\",error:String(err?.message||err)}};\n  }\n","  let image;\n  try{\n    if(!images.has(q)){\n      const promise=fromUrl(transport,{cacheSize:128}).then(t=>t.getImage());\n      images.set(q,promise);\n      if(images.size>2)images.delete(images.keys().next().value);\n    }\n    image=await images.get(q);\n  }catch(err){images.delete(q);throw err}\n"],["let pyReady=null;","const images=new Map();\nlet pyReady=null;"],["const screenRaw=await image.readRasters","const screenRead=image.readRasters"],["const nativeRaw=await image.readRasters","const nativeRead=image.readRasters"],["  const screen=f32(screenRaw),native=f32(nativeRaw);","  let screenRaw,nativeRaw;\n  try{[screenRaw,nativeRaw]=await Promise.all([screenRead,nativeRead])}\n  catch(err){images.delete(q);throw err}\n  const screen=f32(screenRaw),native=f32(nativeRaw);\n  py=await py;"],["  const py=await ensurePy();","  const py=ensurePy();py.catch(()=>{});"],["  const run=detectionQueue.then(()=>detect(normalized,opts));","  // Only synchronous Python calls below the raster reads touch shared files.\n  const run=detect(normalized,opts);"],["  detectionQueue=run.catch(()=>{});",""],["let detectionQueue=Promise.resolve();",""],["different AOIs\n   are serialized because Pyodide uses a shared in-memory filesystem.","different AOIs may read in parallel."],["  return pyReady;\n}","  try{return await pyReady}catch(e){pyReady=null;throw e}\n}"],["import { fromUrl }","import { fromUrl, fromArrayBuffer }"],["const images=new Map();","// Native CHMv2 pixels, losslessly cropped from Meta/WRI 2026, imagery © 2016 Vantor.\n // https://registry.opendata.aws/dataforgood-fb-forestsv2/ (CC BY 4.0)\nlet soest;\nasync function localCanopy(q,bbox){\n  if(q!=='1202021113'||bbox[0]<5.277||bbox[1]<52.125||bbox[2]>5.299||bbox[3]>52.140)return null;\n  try{\n    soest??=fetch('/soest-chmv2.tif').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(b=>fromArrayBuffer(b)).then(t=>t.getImage());\n    const im=await soest,w=projectedWindow(im,bbox);\n    const margin=Math.max(64,Math.ceil(60/Math.max(.01,Math.abs(w.rx),Math.abs(w.ry))));\n    if(w.col0>=margin&&w.row0>=margin&&w.col0+w.ww+margin<=im.getWidth()&&w.row0+w.wh+margin<=im.getHeight())return im;\n  }catch(_){soest=null}\n  return null;\n}\nconst images=new Map();"],["  let image;\n  try{\n    if(!images.has(q)){","  let image=await localCanopy(q,bbox);\n  if(!image)try{\n    if(!images.has(q)){"]]){if(s.split(a).length!==2)throw Error(a);s=s.replace(a,()=>b)}
+          fs.writeFileSync(f,s.replace('let image=await localCanopy(q,bbox);','let image=await localCanopy(q,bbox);if(!image)throw Error("local crop missing");'));
+          JS
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          import fs from 'node:fs';
+          const mode=process.env.MODE, path=mode==='v2'?'v2/':'',url='https://earthlinedevelopment.org/'+path+'?nl-visual='+Date.now();
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1272,height:588}});
+          page.on('pageerror',e=>console.log('RESULT ERROR',e.message.slice(0,140)));
+          await page.context().route('**/*',route=>{
+            const f=new URL(route.request().url()).pathname.slice(1);
+            if(!f)return route.fulfill({contentType:'text/html',body:'<html></html>'});
+            if(f==='soest-chmv2.tif'||f==='earthline-elder-worker-17129.js'||f.endsWith('.py'))return route.fulfill({path:f});
+            return route.continue()
+          });
+          page.on('console',m=>console.log('RESULT',m.text().slice(0,150)));
+          page.context().on('response',r=>{if(/tif|\.py$|worker-171/.test(r.url()))console.log('RESULT',r.url().slice(0,100),r.status())});
+          await page.goto('https://earthlinedevelopment.org/');
+          await page.evaluate(async()=>{
+            const w=new Worker('/earthline-elder-worker-17129.js',{type:'module'});
+            for(const [lng,lat] of [[5.29130,52.13260],[5.28486,52.13253]]){
+              const area=20*4046.8564224,width=Math.sqrt(area*1.15),x=width/(2*111320*Math.cos(lat*Math.PI/180)),y=area/width/(2*111320),start=performance.now();
+              const res=await new Promise((resolve,reject)=>{w.onmessage=e=>resolve(e.data);w.onerror=e=>reject(Error(e.message));w.postMessage({id:1,bbox:[lng-x,lat-y,lng+x,lat+y]});setTimeout(()=>reject(Error('timeout')),45000)});
+              console.log(lng,performance.now()-start,res.ok,res.error,res.result?.features.length,JSON.stringify(res.result?.features.map(f=>f.properties.cohort)));
+              if(!res.ok)throw Error(res.error)
+            }
+          })
+          await browser.close();
+          JS
+          node test.mjs
