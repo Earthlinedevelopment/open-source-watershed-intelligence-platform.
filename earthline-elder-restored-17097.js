@@ -5,7 +5,7 @@
    not probability of age/ancient status. No recharge-score or swale-science changes. */
 (function installEarthlineElderTrees17097(){
   if(window.EARTHLINE_ELDER_TREES_V1_17097)return;
-  const MANIFEST='data/elder-trees/v2/manifest.json';
+  const MANIFEST='/data/elder-trees/v2/manifest.json';
   const SOURCE='earthline-elder-trees-17097';
   const LAYER='earthline-elder-tree-points-17097';
   const state={loaded:false,loading:null,manifest:null,all:[],active:[],lastSummary:null,dynamic:{worker:null,seq:0,pending:new Map(),key:'',result:null,promise:null,error:null,warmPromise:null,warmed:false,tileWarmKey:'',tileWarmPromise:null}};
@@ -74,7 +74,7 @@
         for(let i=slot;i<datasets.length;i+=slots){
           const d=datasets[i];
           try{
-            const fc=await fetch(d.path,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(String(r.status));return r.json()});
+            const fc=await fetch(new URL(d.path,location.origin+'/'),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(String(r.status));return r.json()});
             responses[i]={features:fc.features||[]};
           }catch(err){
             responses[i]={error:String(err&&err.message||err)};
