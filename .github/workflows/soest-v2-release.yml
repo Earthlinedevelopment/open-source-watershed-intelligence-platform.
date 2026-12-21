@@ -1,0 +1,35 @@
+name: soest-v2-release
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/soest-v2-release.yml]
+permissions: {contents: read}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          test "$(git rev-parse HEAD)" = 710b61c20e1d395bcf0e19b63fe857945e40a2c4
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm'),path='v2/earthline-launch-16872.js',page='v2/index.html',engine='earthline-elder-restored-17097.js';
+          const old=fs.readFileSync(path,'utf8'),start=old.indexOf('/* EARTHLINE_ELDER_TREES_V1_17097'),end=old.indexOf('/* EARTHLINE 17121',start);
+          if(start<0||end<=start||!old.slice(start,end).trim().endsWith('})();'))throw Error('engine boundary');
+          const shared=fs.readFileSync(engine,'utf8').replace("const MANIFEST='data/elder-trees/v2/manifest.json'","const MANIFEST='/data/elder-trees/v2/manifest.json'").replace("fetch(d.path,","fetch(new URL(d.path,location.origin+'/'),");
+          const launch=old.slice(0,start)+old.slice(end);
+          const html=fs.readFileSync(page,'utf8'),target='<script src="earthline-launch-16872.js?v=17014">';
+          if(html.split(target).length!==2||!shared.includes("new Worker('/earthline-elder-worker-17129.js?v=20261220-cache'"))throw Error('missing runtime');
+          new vm.Script(launch);new vm.Script(shared);
+          fs.writeFileSync(engine,shared);
+          fs.writeFileSync(path,launch);
+          fs.writeFileSync(page,html.replace(target,'<script defer src="/earthline-elder-restored-17097.js?v=20261220-cache2"></script><script src="earthline-launch-16872.js?v=20261220-parcel">'));
+          JS
+          git diff --check
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add v2/index.html v2/earthline-launch-16872.js earthline-elder-restored-17097.js
+          git commit -m "Share the live Elder detector with V2 and resolve data from root"
+          git push origin HEAD:pages-live
