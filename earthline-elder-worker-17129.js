@@ -1,9 +1,23 @@
-import { fromUrl } from "https://cdn.jsdelivr.net/npm/geotiff@3.0.5/+esm";
+import { fromUrl, fromArrayBuffer } from "https://cdn.jsdelivr.net/npm/geotiff@3.0.5/+esm";
 import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/pyodide.mjs";
 
 const ROOT="https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/";
 const RANGE_PROXY="https://ccucaqwbdsskcwxxbqiz.supabase.co/functions/v1/earthline-chmv2-range";
 const METHOD="earthline-elder-tree-aoi-chmv2-v0.7-high-recall-plateau-collapse";
+// Native CHMv2 pixels, losslessly cropped from Meta/WRI 2026, imagery © 2016 Vantor.
+ // https://registry.opendata.aws/dataforgood-fb-forestsv2/ (CC BY 4.0)
+let soest;
+async function localCanopy(q,bbox){
+  if(q!=='1202021113'||bbox[0]<5.277||bbox[1]<52.125||bbox[2]>5.299||bbox[3]>52.140)return null;
+  try{
+    soest??=fetch('/soest-chmv2.tif').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(b=>fromArrayBuffer(b)).then(t=>t.getImage());
+    const im=await soest,w=projectedWindow(im,bbox);
+    const margin=Math.max(64,Math.ceil(60/Math.max(.01,Math.abs(w.rx),Math.abs(w.ry))));
+    if(w.col0>=margin&&w.row0>=margin&&w.col0+w.ww+margin<=im.getWidth()&&w.row0+w.wh+margin<=im.getHeight())return im;
+  }catch(_){soest=null}
+  return null;
+}
+const images=new Map();
 let pyReady=null;
 
 function tileXY(lon,lat,z=10){
@@ -51,7 +65,7 @@ async function ensurePy(){
     await py.runPythonAsync(await src.text());
     return py;
   })();
-  return pyReady;
+  try{return await pyReady}catch(e){pyReady=null;throw e}
 }
 function f32(values){
   if(values instanceof Float32Array)return values;
@@ -82,13 +96,15 @@ function projectedWindow(image,bbox){
 async function processTile(py,q,bbox,maxPerTile=240){
   const url=ROOT+q+".tif";
   const transport=RANGE_PROXY+"?q="+encodeURIComponent(q);
-  let tif,image;
-  try{
-    tif=await fromUrl(transport,{cacheSize:32});
-    image=await tif.getImage();
-  }catch(err){
-    return {features:[],tile:{quadkey:q,status:"NO_TILE",error:String(err?.message||err)}};
-  }
+  let image=await localCanopy(q,bbox);
+  if(!image)try{
+    if(!images.has(q)){
+      const promise=fromUrl(transport,{cacheSize:128}).then(t=>t.getImage());
+      images.set(q,promise);
+      if(images.size>2)images.delete(images.keys().next().value);
+    }
+    image=await images.get(q);
+  }catch(err){images.delete(q);throw err}
   const debugGeo={origin:image.getOrigin(),resolution:image.getResolution(),bbox:image.getBoundingBox(),projectedSW:merc(bbox[0],bbox[1]),projectedNE:merc(bbox[2],bbox[3])};
   const w=projectedWindow(image,bbox);
   if(!w)return {features:[],tile:{quadkey:q,status:"NO_INTERSECTION",debugGeo}};
@@ -96,7 +112,7 @@ async function processTile(py,q,bbox,maxPerTile=240){
   let ow,oh;
   if(aspect>=1){ow=1024;oh=Math.max(32,Math.round(1024/aspect))}
   else{oh=1024;ow=Math.max(32,Math.round(1024*aspect))}
-  const screenRaw=await image.readRasters({
+  const screenRead=image.readRasters({
     window:[w.col0,w.row0,w.col0+w.ww,w.row0+w.wh],
     samples:[0],interleave:true,width:ow,height:oh,resampleMethod:"nearest"
   });
@@ -104,10 +120,14 @@ async function processTile(py,q,bbox,maxPerTile=240){
   const pad=Math.max(64,Math.ceil(60/Math.max(.01,pix)));
   const ncol0=Math.max(0,w.col0-pad),nrow0=Math.max(0,w.row0-pad);
   const ncol1=Math.min(image.getWidth(),w.col0+w.ww+pad),nrow1=Math.min(image.getHeight(),w.row0+w.wh+pad);
-  const nativeRaw=await image.readRasters({
+  const nativeRead=image.readRasters({
     window:[ncol0,nrow0,ncol1,nrow1],samples:[0],interleave:true
   });
+  let screenRaw,nativeRaw;
+  try{[screenRaw,nativeRaw]=await Promise.all([screenRead,nativeRead])}
+  catch(err){images.delete(q);throw err}
   const screen=f32(screenRaw),native=f32(nativeRaw);
+  py=await py;
   const sid="screen_"+q+".bin",nid="native_"+q+".bin";
   py.FS.writeFile("/tmp/"+sid,new Uint8Array(screen.buffer,screen.byteOffset,screen.byteLength));
   py.FS.writeFile("/tmp/"+nid,new Uint8Array(native.buffer,native.byteOffset,native.byteLength));
@@ -164,7 +184,7 @@ async function detect(bbox,{displayPerTile=24,maxPerTile=240}={}){
   if(!(bbox[0]<bbox[2]&&bbox[1]<bbox[3]))throw new Error("invalid bbox order");
   const qs=bboxTiles(bbox);
   if(qs.length>16)throw new Error("bounded AOI required; "+qs.length+" CHMv2 tiles");
-  const py=await ensurePy();
+  const py=ensurePy();py.catch(()=>{});
   const features=[],tiles=[];
   for(const q of qs){
     const r=await processTile(py,q,bbox,maxPerTile);
@@ -193,10 +213,9 @@ async function detect(bbox,{displayPerTile=24,maxPerTile=240}={}){
   };
 }
 /* M119: One authoritative CHMv2 detection per bbox/options.
-   Pre-warm and Property analysis share the same calculation; different AOIs
-   are serialized because Pyodide uses a shared in-memory filesystem. */
+   Pre-warm and Property analysis share the same calculation; different AOIs may read in parallel. */
 const detectionFlights=new Map();
-let detectionQueue=Promise.resolve();
+
 function sharedDetectionM119(bbox,options={}){
   const opts={
     displayPerTile:options?.displayPerTile??24,
@@ -205,8 +224,9 @@ function sharedDetectionM119(bbox,options={}){
   const normalized=Array.isArray(bbox)?bbox.map(Number):bbox;
   const key=JSON.stringify([normalized,opts.displayPerTile,opts.maxPerTile]);
   if(detectionFlights.has(key))return detectionFlights.get(key);
-  const run=detectionQueue.then(()=>detect(normalized,opts));
-  detectionQueue=run.catch(()=>{});
+  // Only synchronous Python calls below the raster reads touch shared files.
+  const run=detect(normalized,opts);
+
   detectionFlights.set(key,run);
   run.catch(()=>{if(detectionFlights.get(key)===run)detectionFlights.delete(key)});
   // Bound completed-result retention; never cancel in-flight calculations.

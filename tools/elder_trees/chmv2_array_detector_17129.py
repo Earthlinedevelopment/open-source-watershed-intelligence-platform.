@@ -150,7 +150,23 @@ def detect_from_files(screen_path,oh,ow,native_path,nh,nw,meta_json,max_per_tile
         peak=(sm==ndimage.maximum_filter(sm,size=sep,mode="nearest"))&(sm>=canopy_floor_m)
         rows,cols=np.where(peak)
         best=None
+        # Distance is the first tuple key. Evaluate structural scores only for exact distance ties.
+        nearest=[]
+        minimum=float("inf")
         for lr,lc in zip(rows.tolist(),cols.tolist()):
+            global_col=native_col0+c0+lc
+            global_row=native_row0+r0+lr
+            x=origin_x+(global_col+.5)*resx
+            y=origin_y+(global_row+.5)*resy
+            cx=origin_x+full_col*resx
+            cy=origin_y+full_row*resy
+            dist=((x-cx)**2+(y-cy)**2)**.5
+            if dist<minimum:
+                minimum=dist
+                nearest=[]
+            if dist==minimum:
+                nearest.append((lr,lc,x,y,dist))
+        for lr,lc,x,y,dist in nearest:
             h=float(a[lr,lc]) if np.isfinite(a[lr,lc]) else float(sm[lr,lc])
             rad=max(5,int(round(18/max(pix,.01))))
             ar0,ar1=max(0,lr-rad),min(a.shape[0],lr+rad+1)
@@ -164,13 +180,6 @@ def detect_from_files(screen_path,oh,ow,native_path,nh,nw,meta_json,max_per_tile
             rr0,cc0=lr-ar0,lc-ac0
             lid=lab[rr0,cc0] if 0<=rr0<lab.shape[0] and 0<=cc0<lab.shape[1] else 0
             area=float(np.sum(lab==lid)*abs(resx*resy)) if lid else 0.0
-            global_col=native_col0+c0+lc
-            global_row=native_row0+r0+lr
-            x=origin_x+(global_col+.5)*resx
-            y=origin_y+(global_row+.5)*resy
-            cx=origin_x+full_col*resx
-            cy=origin_y+full_row*resy
-            dist=((x-cx)**2+(y-cy)**2)**.5
             structural=.45*h+.65*emerg+.025*min(area,800)+4*openf
             rec=(dist,-structural,x,y,h,emerg,area,openf)
             if best is None or rec<best:best=rec

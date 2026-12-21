@@ -10342,7 +10342,20 @@ function earthlineBuildNoBuildMask(){
   let wooded=0,steep=0;
   for(let i=0;i<N;i++){
     if(!M.inP[i])continue;
-    if(woodland[4*i+3]){vectorSeed15843[i]=1;hardSeed[i]=1;wooded++}
+    let tree=!!woodland[4*i+3];
+    const ch=window.soestCanopy;
+    if(ch){
+      const [lon,lat]=earthlineGridToLngLat(i%GW,Math.floor(i/GW));
+      const x=Math.floor((6378137*lon*Math.PI/180-ch.origin[0])/ch.res[0]);
+      const y=Math.floor((6378137*Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))-ch.origin[1])/ch.res[1]);
+      const radius=Math.ceil(M.cellM/(1.2*ch.res[0]));
+      if(x>=radius&&y>=radius&&x+radius<ch.width&&y+radius<ch.height){
+        let highest=0;
+        for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++)highest=Math.max(highest,ch.data[(y+dy)*ch.width+x+dx]);
+        if(highest<=80)tree=highest>=2;
+      }
+    }
+    if(tree){vectorSeed15843[i]=1;hardSeed[i]=1;wooded++}
   }
   M.propertyGroundScreen={woodFeatures,wooded,steep,lat:M.centerLat,lng:M.centerLng};
   // Frozen prescription inputs. The additional source masks are observational copies only.
@@ -34808,6 +34821,20 @@ html.earthline-map-only-16169 #earthlineMapOnlyExit16169{display:flex;align-item
          It may display progress and terminal state, but it never races, times out,
          cancels, replaces, or increments the scientific run token. */
       earthlinePropertyTrace16319("governed runner promise","enter");
+      const parcelID='nl-parcel-regis';
+      for(const id of [parcelID,parcelID+'-label'])if(mp.getLayer(id))mp.setLayoutProperty(id,'visibility','none');
+      const inNL=site.lng>=3.3&&site.lng<=7.25&&site.lat>=50.70&&site.lat<=53.65;
+      const model=inNL?(window.nlPropertyGrid??=fetch('/nl-regis-regional.geojson?rd=300000').then(r=>r.json()).catch(()=>{window.nlPropertyGrid=null;return null})):null;
+      window.soestCanopy=null;
+      if(site.lng>5.278&&site.lng<5.298&&site.lat>52.125&&site.lat<52.140){
+        try{
+          const raster=window.soestRead??=Promise.all([import('https://cdn.jsdelivr.net/npm/geotiff@3.0.5/+esm'),fetch('/soest-chmv2.tif').then(r=>r.arrayBuffer())]).then(async([lib,buf])=>{
+            const image=await (await lib.fromArrayBuffer(buf)).getImage();
+            return {data:await image.readRasters({samples:[0],interleave:true}),origin:image.getOrigin(),res:image.getResolution(),width:image.getWidth(),height:image.getHeight()};
+          }).catch(()=>{window.soestRead=null;return null});
+          window.soestCanopy=await Promise.race([raster,new Promise(resolve=>setTimeout(()=>resolve(null),3000))]);
+        }catch(_){}
+      }
       const result=await Promise.resolve(runner(site,{lng:site.lng,lat:site.lat}));
       earthlinePropertyTrace16319("governed runner promise","exit",{result:result!==false});
       try{window.earthlineClosePropertyInfoSurfaces16372?.(result===false?"property-governed-return-failed":"property-governed-return");}catch(_){}
@@ -34827,6 +34854,27 @@ html.earthline-map-only-16169 #earthlineMapOnlyExit16169{display:flex;align-item
       earthlinePropertyTrace16319("publishPropertyDisplay16220","exit",{ok:!!propertyDisplay16220&&propertyDisplay16220.ok===true});
       if(!propertyDisplay16220.ok){const reason='the governed Property result did not have a committed, exclusion-verified safety lock';status('PROPERTY ANALYSIS STOPPED SAFELY — '+reason+'.','failed');setTierNotice('focus','');setAudit({settled:true,result:false,timedOut:false,error:reason,sourceEvidence:propertyEvidenceSnapshot16206(),publicationAudit:window.EARTHLINE_PROPERTY_PUBLICATION_AUDIT_16220||null,stageTimings:Object.assign({},m.lastTiming||{}),elapsedSeconds:Math.round((performance.now()-started)/1000),settledAt:new Date().toISOString()});return false;}
       const count=Number(propertyDisplay16220.counts.safeCount||0);
+      if(model)model.then(grid=>{
+        if(!grid||serial!==runSerial||document.documentElement.dataset.earthlineAnalysisTier!=='property')return;
+        const inside=ring=>{
+          let hit=false;
+          for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+            const [x,y]=ring[i],[a,b]=ring[j];
+            if((y>site.lat)!==(b>site.lat)&&site.lng<(a-x)*(site.lat-y)/(b-y)+x)hit=!hit;
+          }
+          return hit;
+        };
+        const match=grid.features.find(f=>inside(f.geometry.coordinates[0])&&!f.geometry.coordinates.slice(1).some(inside));
+        if(!match)return;
+        const label=parcelID+'-label',unit=match.properties.unit;
+        if(!mp.getSource(parcelID))mp.addSource(parcelID,{type:'geojson',data:grid,tolerance:0.2});
+        if(!mp.getLayer(parcelID))mp.addLayer({id:parcelID,source:parcelID,type:'fill',paint:{'fill-color':'#ffac31','fill-opacity':0.12,'fill-outline-color':'#ffbd52'}},mp.getStyle().layers.find(l=>l.type==='symbol')?.id);
+        const point={type:'Feature',geometry:{type:'Point',coordinates:[site.lng,site.lat+103/111320]},properties:{label:'REGIS II · '+unit+' · Regional aquifer model (1 km)'+(count?'':'\nNo qualifying swales after site screening')}};
+        if(mp.getSource(label))mp.getSource(label).setData(point);else mp.addSource(label,{type:'geojson',data:point});
+        if(!mp.getLayer(label))mp.addLayer({id:label,source:label,type:'symbol',layout:{'text-field':['get','label'],'text-size':13,'text-max-width':25,'text-allow-overlap':true,'text-ignore-placement':true},paint:{'text-color':'#ffe1a1','text-halo-color':'#09202d','text-halo-width':2}});
+        for(const id of [parcelID,label])mp.setLayoutProperty(id,'visibility','visible');
+        mp.moveLayer(label);
+      }).catch(e=>console.warn('REGIS property',e));
       /* EARTHLINE 16261 — the governed science is terminal once the committed,
          exclusion-verified Property FeatureCollection and its safe corridor count
          exist. Record that terminal point before any optional presentation work. */
@@ -37290,6 +37338,7 @@ ${finalSourcesPage16864(data)}
     const src=m.getSource?.('el-live-aquifer-15970');
     const nlOwner=window.EARTHLINE_NL_SOURCE_OWNER_20261219;
     const nlCurrent=!!nlOwner&&String(nlOwner)===String(window.EARTHLINE_ACTIVE_RUN_TOKEN_16151||'');
+    if(!propertyActive)for(const id of ['nl-parcel-regis','nl-parcel-regis-label'])if(m.getLayer(id))m.setLayoutProperty(id,'visibility','none');
     const nlAudit=window.EARTHLINE_NL_GROUNDWATER_AUDIT_20261218;
     try{if(m.getLayer('earthline-nl-regis-samples'))m.setLayoutProperty('earthline-nl-regis-samples','visibility',nlCurrent&&!propertyActive&&window.EARTHLINE_REGIS_20261219?.runToken===nlOwner?'visible':'none')}catch(_){}
     for(const id of ['nl-regis-extent','nl-regis-edge'])try{if(m.getLayer(id))m.setLayoutProperty(id,'visibility',nlCurrent&&!propertyActive&&window.EARTHLINE_REGIS_20261219?.runToken===nlOwner?'visible':'none')}catch(_){}
@@ -38820,4 +38869,4 @@ html[data-earthline-corridor-scale-mxxx="detail"] #earthlineRegionalVectorOverla
 </style>
 
 <!-- MANTRA3: load the Elder Trees engine (absent from the October build); same tag as November 2d858d5 -->
-<script defer src="earthline-elder-restored-17097.js?v=20261220-parcel"></script>
+<script defer src="earthline-elder-restored-17097.js?v=20261220-cache"></script>
