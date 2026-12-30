@@ -1,0 +1,64 @@
+name: leelanau-fast-preview
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/leelanau-fast-preview.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          test "$(git rev-parse HEAD)" = db1c32ac5076e30dcc8ab573c061b2e43f5e3760
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const file of ['index.html','v2/index.html']){
+            let s=fs.readFileSync(file,'utf8');
+            for(const [a,b] of [["  M.nlGround=null;M.nlContourGrid=null;","  M.nlGround=null;M.nlContourGrid=null;M.miGroundwater=null;\n  const mi=window.miParcelData;\n  const useMI=mi&&Math.abs(lat-mi.lat)<1e-6&&Math.abs(lng-mi.lng)<1e-6;\n"],["  if(useDutch)M.nlContourGrid=","  if(useDutch||useMI)M.nlContourGrid="],["      const nativeModule=inNL?","      const inMI=site.lng>=-90.5&&site.lng<=-82.1&&site.lat>=41.68&&site.lat<=48.31&&\n        (site.lng>=-86.15&&site.lng<=-85.45&&site.lat>=44.76&&site.lat<=45.42||window.EARTHLINE_PROFILE_LOCATION_16554?.profileId==='us-mi');\n      window.miParcelData=inMI?{lng:site.lng,lat:site.lat}:null;\n      if(mp.getLayer('mi-well-evidence'))mp.setLayoutProperty('mi-well-evidence','visibility','none');\n      const nearbyMI=inMI?(async()=>{\n        const {lng,lat}=site,dx=1005/(111195*Math.cos(lat*Math.PI/180)),dy=1005/111195;\n        const params=new URLSearchParams({geometry:[lng-dx,lat-dy,lng+dx,lat+dy].join(','),geometryType:'esriGeometryEnvelope',inSR:4326,outSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'WELLID,AQ_TYPE',returnGeometry:true,f:'json'});\n        const response=await fetch('https://gisagoegle.state.mi.us/arcgis/rest/services/EGLE/DwOpenData/MapServer/3/query?'+params,{signal:AbortSignal.timeout(10000)});\n        const j=await response.json();\n        if(!response.ok||j.error||j.exceededTransferLimit||!Array.isArray(j.features))return null;\n        const records=new Map();\n        for(const f of j.features){\n          const x=f.geometry?.x,y=f.geometry?.y;\n          if(!Number.isFinite(x)||!Number.isFinite(y)||!f.attributes.WELLID)continue;\n          const d=2*6371008.8*Math.asin(Math.sqrt(Math.sin((y-lat)*Math.PI/360)**2+Math.cos(lat*Math.PI/180)*Math.cos(y*Math.PI/180)*Math.sin((x-lng)*Math.PI/360)**2));\n          if(d<=1000)records.set(f.attributes.WELLID,f.attributes.AQ_TYPE);\n        }\n        const types=[...records.values()];\n        return {total:types.length,drift:types.filter(t=>t==='DRIFT').length,rock:types.filter(t=>t==='ROCK').length};\n      })().catch(()=>null):null;\n      const nativeModule=inNL||inMI?"],["      if(model)Promise.all([model,nativeWater])","      if(nearbyMI)nearbyMI.then(w=>{\n        if(serial!==runSerial||document.documentElement.dataset.earthlineAnalysisTier!=='property')return;\n        const id='mi-well-evidence';\n        const name=w&&w.total?'AQUIFER EVIDENCE · '+w.total+' wells within 1 km\\nMichigan EGLE'+(w.drift?' · '+w.drift+' glacial drift':'')+(w.rock?' · '+w.rock+' bedrock':''):w?'EGLE · No well records within 1 km':'EGLE · Local well data unavailable';\n        const geo={type:'Feature',geometry:{type:'Point',coordinates:[site.lng,site.lat+103/111320]},properties:{name}};\n        if(!mp.getSource(id))mp.addSource(id,{type:'geojson',data:geo,attribution:'Michigan EGLE Wellogic'});else mp.getSource(id).setData(geo);\n        if(!mp.getLayer(id))mp.addLayer({id,source:id,type:'symbol',layout:{'text-field':['get','name'],'text-max-width':25,'text-size':14,'text-allow-overlap':true,'text-ignore-placement':true},paint:{'text-color':'#ffe6a8','text-halo-color':'#071d28','text-halo-width':2}});\n        mp.setLayoutProperty(id,'visibility','visible');mp.moveLayer(id);\n        m.miGroundwater=w;\n      }).catch(e=>console.warn('EGLE',e));\n      if(model)Promise.all([model,nativeWater])"],["if(!propertyActive)for(const id of ['nl-parcel-regis'","if(!propertyActive)for(const id of ['mi-well-evidence','nl-parcel-regis'"],["  const LAYERS={footprint:'earthline-property-swale-footprint-16174'","  const LAYERS={left:'earthline-swale-strip-left',right:'earthline-swale-strip-right',footprint:'earthline-property-swale-footprint-16174'"],["try{mp.setFilter?.(LAYERS.neutral","for(const [id,side] of [[LAYERS.left,-1],[LAYERS.right,1]])addLayer({id,type:'line',source:SOURCE,filter:['==',['get','geometry_role'],'centerline'],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#54dbff','line-width':['interpolate',['linear'],['zoom'],14,1.3,17,2.6,20,4],'line-offset':side*3,'line-dasharray':[0.55,1.65]}},before);try{mp.setFilter?.(LAYERS.neutral"],["if(typeof window.earthlineApplyRendererOwnership15805==='function')window.earthlineApplyRendererOwnership15805('property');if(mp.getLayer?.('earthline-property-swale-ditch-16166'))","if(window.miParcelData){for(const id of [LAYERS.left,LAYERS.right])if(mp.getLayer(id)){visible(id,true);mp.moveLayer(id)}}else{visible(LAYERS.left,false);visible(LAYERS.right,false)}if(typeof window.earthlineApplyRendererOwnership15805==='function')window.earthlineApplyRendererOwnership15805('property');if(mp.getLayer?.('earthline-property-swale-ditch-16166'))"],["const nativeModule=inNL||inMI?import('/nl-property.mjs?v=1')","const nativeModule=inNL||inMI?import('/nl-property.mjs?v=mi3dep')"]]){if(s.split(a).length!==2)throw Error(file+' '+a);s=s.replace(a,()=>b)}
+            for(const m of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())new vm.Script(m[1]);
+            fs.writeFileSync(file,s)
+          }
+          let mod=fs.readFileSync('nl-property.mjs','utf8').replace('PDOK / Rijkswaterstaat AHN DTM where available, otherwise Mapbox Terrain-RGB','PDOK AHN (NL) where available, otherwise Mapbox Terrain-RGB');
+          fs.writeFileSync('nl-property.mjs',mod);
+          JS
+          node --check nl-property.mjs
+          git diff --check
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1520,height:820}});
+          page.on('pageerror',e=>console.log('RESULT error',e.message.slice(0,135)));
+          await page.context().route('**/*',route=>{
+            const u=new URL(route.request().url()),f=u.pathname.slice(1);
+            if(u.host==='earthlinedevelopment.org'&&['','v2/','nl-property.mjs'].includes(f))return route.fulfill({path:f==='nl-property.mjs'?f:f+'index.html',contentType:f==='nl-property.mjs'?'application/javascript':'text/html'});
+            return route.continue();
+          });
+          await page.goto('https://earthlinedevelopment.org/?mi='+Date.now(),{waitUntil:'domcontentloaded'});
+          for(const q of ['michigan']){
+            const prev=await page.evaluate(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.runToken);
+            await page.locator('#searchInput').fill(q);
+            await page.locator('#searchInput').press('Escape');
+            await page.locator('#runBtn').click();
+            await page.waitForFunction(p=>{const d=window.EARTHLINE_DISPLAYED_RUN_16151;return d?.runToken!==p&&d?.contextComplete||window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970},prev,{timeout:44000}).catch(()=>{});
+            await page.waitForTimeout(1800);
+            await page.evaluate(()=>earthlineMap.jumpTo({center:[-85.61648,45.02459],zoom:16.37}));
+            await page.waitForTimeout(2600);
+            await page.locator('#earthlineDeclareProperty16169').click();
+            await page.waitForTimeout(21000);
+            const r=await page.evaluate(()=>{
+              const m=earthlineMap;
+              return {wells:M.miGroundwater,center:m.getCenter(),tier:window.EARTHLINE_DISPLAYED_RUN_16151?.tier,status:document.querySelector('#earthlineVermontStatus16147')?.innerText,screen:M.propertyGroundScreen,swales:M.swales?.map(x=>[x.lenM,x.slope]),zones:M.rechZones?.length,raw:M.rawPropertyEngineSwales16176?.length,safe:M.authoritativeSafeSwales15815?.features?.length,dem:M.demSource,levels:M.swaleDiagnostics?.levelGenerator,aq:M.usgsAquiferAudit?.summary,polys:window.EARTHLINE_PROPERTY_INHERITED_AQUIFER_CONTEXT_16373?.polys?.map(x=>x.name)?.slice(0,5),layers:m.getStyle().layers.filter(l=>/aquifer|swale|recharge|mi-well|nl-dtm/.test(l.id)).map(l=>[l.id,l.layout?.visibility,m.queryRenderedFeatures({layers:[l.id]}).length]),source:Object.keys(m.getStyle().sources).filter(x=>/aquifer|swale|recharge|mi-well|nl-dtm/.test(x)).map(x=>[x,m.getSource(x)?._data?.features?.length]),keys:Object.keys(M.swaleDiagnostics||{})}
+            });
+            for(const [key,val] of Object.entries(r))console.log('RESULT',key,JSON.stringify(val)?.slice(0,3000));
+            const img=(await page.screenshot({type:'jpeg',quality:65})).toString('base64');
+            for(let i=0;i<img.length;i+=6000)console.log('IMG'+q,img.slice(i,i+6000));
+            if(r.tier!=='property'||Math.abs(r.center.lng+85.61648)>.0001)process.exitCode=1;
+          }
+          await browser.close();
+          JS
+          node test.mjs
