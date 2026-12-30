@@ -1,0 +1,68 @@
+name: st-albans-search-check
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/st-albans-search-check.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          test "$(git rev-parse HEAD)" = 4211460b02b1831d0af65359ef619f87d3e97a16
+          python - <<'PY'
+          import urllib.request,zipfile,io,csv,json,re
+          towns=[]
+          for t in ['place','cousubs']:
+              for st in ['50','26']:
+                  url=f'https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_gaz_{t}_{st}.txt'
+                  rows=list(csv.DictReader(urllib.request.urlopen(url,timeout=18).read().decode('latin1').splitlines(),delimiter='\t'))
+                  print('RESULT',len(rows),list(rows[0]))
+                  for r in rows:
+                      r={k.strip():v.strip() for k,v in r.items()}
+                      if re.search(r'Albans|Peshawbestown|Essex Junction|Rutland city',r['NAME']):print('RESULT',r['NAME'],r['INTPTLAT'],r['INTPTLONG'])
+                      towns.append([r['USPS'],r['NAME'],float(r['INTPTLAT']),float(r['INTPTLONG'])])
+          open('vt-mi-towns.json','w').write(json.dumps(towns,separators=(',',':'))+'\n')
+          PY
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const file of ['index.html','v2/index.html']){
+            let s=fs.readFileSync(file,'utf8');
+            for(const [a,b] of [["function findLoc(query){\n  const q=query.trim().toLowerCase();\n  if(!q)return null;\n  let best=null,score=0;\n  for(const g of GAZ){\n    const hay=(g.q+\" \"+g.name+\" \"+g.sub).toLowerCase();\n    let s=0;\n    for(const w of q.split(/\\s+/))if(w.length>2&&hay.includes(w))s++;\n    if(hay.includes(q))s+=4;\n    if(s>score){score=s;best=g;}\n  }\n  return score>0?best:null;\n}","function findLoc(query){\n  const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\n  const q=norm(query);\n  if(!q)return null;\n  return GAZ.find(g=>[g.q,g.name,g.fullName,g.name+', '+g.sub].some(v=>norm(v)===q))||null;\n}"],["  async function resolveSearch(q){","  // US Census 2024 Gazetteer places and county subdivisions. Place first, then unique towns.\n  const censusVTMI=__CENSUS__;\n  function censusPlaceVTMI(q){\n    const norm=v=>String(v).toLowerCase().replace(/\\./g,'').replace(/\\bsaint\\b/g,'st').replace(/[\\s,]+/g,' ').trim();\n    const match=norm(q).match(/^(.+) (vt|vermont|mi|michigan)(?: usa?| united states(?: of america)?)?$/);\n    if(!match||/^\\d+\\s/.test(match[1]))return null;\n    const vt=match[2][0]==='v',code=vt?'VT':'MI',stateName=vt?'Vermont':'Michigan';\n    const candidates=censusVTMI.filter(([st,name])=>st===code&&[norm(name),norm(name).replace(/ (?:city|village|cdp|town|(?:charter )?township)$/,'')].includes(match[1]));\n    if(!candidates.length)return null;\n    const rank=name=>norm(name)===match[1]?0:/ city$/i.test(name)?1:/ (village|CDP)$/i.test(name)?2:3;\n    candidates.sort((a,b)=>rank(a[1])-rank(b[1]));\n    const [,raw,lat,lng]=candidates[0];\n    if(candidates.some(([,n,y,x])=>rank(n)===rank(raw)&&(lat!==y||lng!==x)))throw Error('Ambiguous community. Include the county or use coordinates.');\n    const name=raw.replace(/ (?:city|village|CDP)$/i,''),label=name+', '+stateName;\n    const dy=35/111.32,dx=dy/Math.cos(lat*Math.PI/180);\n    return {name,label,fullName:label+', USA',sub:stateName+', USA',countryCode:'us',placeType:'place',lat,lng,planning:true,zoomHint:9,analysisBBox:true,townSpanKm:70,bbox:[lng-dx,lat-dy,lng+dx,lat+dy]};\n  }\n  async function resolveSearch(q){"],["preset=PRESETS[qk];","preset=PRESETS[qk]||censusPlaceVTMI(q);"],["resolvePreset:q=>PRESETS[key(q)]||null","resolvePreset:q=>PRESETS[key(q)]||censusPlaceVTMI(q)||null"]]){if(s.split(a).length!==2)throw Error(file+' '+a);s=s.replace(a,()=>b.replace('__CENSUS__',fs.readFileSync('vt-mi-towns.json','utf8').trim()))}
+            for(const m of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())new vm.Script(m[1]);
+            fs.writeFileSync(file,s)
+          }
+          JS
+          git diff --check
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1520,height:820}});
+          page.on('pageerror',e=>console.log('RESULT error',e.message.slice(0,135)));
+          await page.context().route('**/*',route=>{
+            const u=new URL(route.request().url()),f=u.pathname.slice(1);
+            if(u.host==='earthlinedevelopment.org'&&['','v2/','nl-property.mjs'].includes(f))return route.fulfill({path:f==='nl-property.mjs'?f:f+'index.html',contentType:f==='nl-property.mjs'?'application/javascript':'text/html'});
+            return route.continue();
+          });
+          await page.goto('https://earthlinedevelopment.org/?mi='+Date.now(),{waitUntil:'domcontentloaded'});
+          const results=await page.evaluate(()=>['st. albans, vermont','Saint Albans, VT','St Albans town VT','Essex Junction, VT','Rutland, Vermont','Peshawbestown, Michigan','Detroit, MI','61 Sleepy Hollow Rd, Essex, Vermont, USA','unknown, vermont'].map(q=>{const hooks=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147,loc=hooks.resolvePreset(hooks.normalizeSearchAlias(q));return [q,loc?.lat,loc?.lng,findLoc(q)?.name]}));
+          console.log('RESULT places',JSON.stringify(results));
+          if(results.some((r,i)=>i===7?!r[3]:r[3]||i<7&&!r[1]))throw Error('resolution');
+          for(const q of ['st. albans, vermont','Essex Junction, Vermont']){
+            await page.locator('#searchInput').fill(q);
+            await page.locator('#runBtn').click();
+            const y=q.startsWith('st.')?44.811538:44.490288;
+            await page.waitForFunction(y=>Math.abs(earthlineMap.getCenter().lat-y)<.05&&window.EARTHLINE_DISPLAYED_RUN_16151?.tier==='regional',y,{timeout:47000}).catch(()=>{});
+            await page.waitForTimeout(2500);
+            const r=await page.evaluate(()=>[earthlineMap.getCenter(),M.loc?.name,window.EARTHLINE_DISPLAYED_RUN_16151?.tier,document.querySelector('#earthlineVermontStatus16147')?.innerText?.slice(0,145)]);
+            console.log('RESULT search',q,JSON.stringify(r));
+            if(r[2]!=='regional'||Math.abs(r[0].lat-y)>.05)process.exitCode=1;
+          }
+          await browser.close();
+          JS
+          node test.mjs
