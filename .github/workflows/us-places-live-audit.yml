@@ -1,0 +1,60 @@
+name: us-places-live-audit
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/us-places-live-audit.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [main,v2]
+    env:
+      TARGET: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          for i in {1..60}; do
+            curl -fsSL "https://earthlinedevelopment.org/$([ "$TARGET" = v2 ] && echo v2/ || true)?p=$RANDOM" -o /tmp/p || true
+            if grep -Fq "usPlaceByState" /tmp/p; then break; fi
+            sleep 5
+          done
+          grep -Fq "usPlaceByState" /tmp/p
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1520,height:820}});
+          page.on('pageerror',e=>console.log('RESULT error',e.message.slice(0,135)));
+          await page.goto('https://earthlinedevelopment.org/'+(process.env.TARGET==='v2'?'v2/':'')+'?mi='+Date.now(),{waitUntil:'domcontentloaded'});
+          const audit=await page.evaluate(async cities=>{
+            const hooks=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147,states=window.EARTHLINE_US_STATE_REGISTRY_16556;
+            const out=[];
+            for(const [i,p] of states.entries()){
+              const q=cities[i]+', '+p.query,loc=hooks.resolvePreset(q)||await hooks.usPlaceByState(q).catch(e=>({label:e.message,failed:true}));
+              const ok=earthlineJurisdictionProfile16549(p.query)?.id===p.id&&!!loc&&!loc.failed&&hooks.isRegional(q,loc)&&!findLoc(q);
+              out.push([p.abbr,ok,q,loc?.label,loc?.lat,loc?.lng]);
+            }
+            return out;
+          },["Birmingham","Anchorage","Phoenix","Little Rock","Sacramento","Denver","Hartford","Dover","Tampa","Savannah","Hilo","Boise City","Chicago","Fort Wayne","Des Moines","Wichita","Frankfort","Baton Rouge","Portland","Annapolis","Boston","Detroit","Minneapolis","Jackson","Kansas City","Billings","Omaha","Reno","Concord","Trenton","Santa Fe","Albany","Raleigh","Fargo","Columbus","Tulsa","Portland","Harrisburg","Providence","Columbia","Sioux Falls","Knoxville","Austin","Salt Lake City","St. Albans","Richmond","Seattle","Charleston","Madison","Cheyenne"]);
+          console.log('RESULT states',audit.length,JSON.stringify(audit.filter(r=>!r[1])));
+          for(const r of audit)console.log('CITY',JSON.stringify(r));
+          if(audit.length!==50||audit.some(r=>!r[1]))process.exitCode=1;
+          for(const [q,y,x] of [['Chicago, Illinois',41.837,-87.686],['st. albans, vermont',44.811538,-73.084462],['Essex Junction, Vermont',44.490288,-73.114121],['Peshawbestown, Michigan',45.02417,-85.60083],['Saint Albans, VT',44.811538,-73.084462]]){
+            await page.locator('#searchInput').fill(q);
+            await page.locator('#runBtn').click();
+            const tier=q.startsWith('61')?'property':'regional';
+            await page.waitForFunction(({x,y,tier})=>Math.abs(earthlineMap.getCenter().lat-y)<.03&&Math.abs(earthlineMap.getCenter().lng-x)<.03&&window.EARTHLINE_DISPLAYED_RUN_16151?.tier===tier&&window.EARTHLINE_DISPLAYED_RUN_16151?.contextComplete,{x,y,tier},{timeout:40000}).catch(()=>{});
+            await page.waitForTimeout(2500);
+            const r=await page.evaluate(()=>[earthlineMap.getCenter(),M.loc?.name,window.EARTHLINE_DISPLAYED_RUN_16151?.tier,document.querySelector('#earthlineVermontStatus16147')?.innerText?.slice(0,145)]);
+            console.log('RESULT search',q,JSON.stringify(r));
+            if(r[2]!==tier||Math.abs(r[0].lat-y)>.03||Math.abs(r[0].lng-x)>.03)process.exitCode=1;
+          }
+          await browser.close();
+          JS
+          node test.mjs
