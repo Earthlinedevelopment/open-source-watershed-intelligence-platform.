@@ -1,0 +1,21 @@
+name: us-alaska-aquifer-source
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/us-alaska-aquifer-source.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python - <<'PY'
+          import requests
+          for root in ['https://services1.arcgis.com/KNdRU5cN6ENqCTjk/arcgis/rest/services/Aquifers_WHYMAP_RG/FeatureServer/0','https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/Aquifers/FeatureServer/0','https://cumulus.tnc.org/arcgis/rest/services/Atlas/FreshwaterMaps/MapServer/4']:
+              try:
+                  j=requests.get(root,params=dict(f='json'),timeout=8).json()
+                  print('DATA',root,j.get('copyrightText','')[:125],j.get('name'),j.get('description','')[:200],[x['name'] for x in j.get('fields',[])][:12])
+                  a=requests.get(root+'/query',params=dict(f='json',where='1=1',geometry='-165,56,-131,71',geometryType='esriGeometryEnvelope',spatialRel='esriSpatialRelIntersects',inSR=4326,outSR=4326,outFields='*',returnGeometry='false'),timeout=10).json()
+                  print('DATA',len(a.get('features',[])),str(a.get('features',[])[:2])[:550])
+              except Exception as e:print('DATA',str(e))
+          PY
