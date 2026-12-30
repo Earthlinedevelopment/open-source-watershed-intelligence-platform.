@@ -1,0 +1,53 @@
+name: peshawbestown-live
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/peshawbestown-live.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [main, v2, mobile]
+    env:
+      TARGET: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          for i in {1..60}; do
+            curl -fsSL "https://earthlinedevelopment.org/$([ "$TARGET" = v2 ] && echo v2/ || true)?p=$RANDOM" -o /tmp/p || true
+            if grep -Fq "peshawbestownMI" /tmp/p; then break; fi
+            sleep 5
+          done
+          grep -Fq "peshawbestownMI" /tmp/p
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const mobile=process.env.TARGET==='mobile',v2=process.env.TARGET==='v2';const page=await browser.newPage(mobile?{viewport:{width:390,height:844},isMobile:true,hasTouch:true}:{viewport:{width:1370,height:750}});
+          page.on('pageerror',e=>console.log('RESULT error',e.message.slice(0,135)));
+          await page.goto('https://earthlinedevelopment.org/'+(v2?'v2/':'')+'?mi='+Date.now(),{waitUntil:'domcontentloaded'});
+          for(const q of (mobile?['peshawbestown, michigan']:v2?['peshawbestown, michigan','Peshawbestown']:['peshawbestown, michigan','Peshawbestown, MI','Peshawbestown','peshawbestown, michigan'])){
+            const prev=await page.evaluate(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.runToken);
+            await page.locator('#searchInput').fill(q);
+            await page.waitForTimeout(450);
+            if(mobile)await page.locator('#runBtn').tap();
+            else if(q==='Peshawbestown')await page.locator('#earthlineSearchSuggestions15970 button[data-query="Peshawbestown, Michigan"]').first().click();
+            else if(q.endsWith('MI'))await page.locator('#searchInput').press('Enter');
+            else await page.locator('#runBtn').click();
+            await page.waitForFunction(p=>{const d=window.EARTHLINE_DISPLAYED_RUN_16151;return d?.runToken!==p&&d?.contextComplete||window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970},prev,{timeout:44000}).catch(()=>{});
+            await page.waitForTimeout(1800);
+            const r=await page.evaluate(()=>{const d=window.EARTHLINE_DISPLAYED_RUN_16151,m=earthlineMap;return {q:d?.query,tier:d?.tier,done:d?.contextComplete,name:M.loc?.name,lat:M.loc?.lat,lng:M.loc?.lng,c:m.getCenter(),z:m.getZoom(),status:document.querySelector('#earthlineVermontStatus16147')?.innerText?.slice(0,150),error:window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970?.error,layers:m.getStyle().layers.filter(l=>/el-live.*(aqui|swale|flow|contour)/.test(l.id)).map(l=>[l.id,m.queryRenderedFeatures({layers:[l.id]}).length]).filter(a=>a[1])}});
+            console.log('RESULT',q,JSON.stringify(r));
+            const img=(await page.screenshot({type:'jpeg',quality:60})).toString('base64');
+            for(let i=0;i<img.length;i+=6000)console.log('IMG'+q,img.slice(i,i+6000));
+            if(!r.done||r.tier!=='regional'||Math.abs(r.c.lat-45.02417)>.03||Math.abs(r.c.lng+85.60083)>.03)process.exitCode=1;
+          }
+          await browser.close();
+          JS
+          node test.mjs
