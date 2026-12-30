@@ -7,14 +7,14 @@ on:
       - .github/workflows/la-guardian-precedent.yml
       - scripts/add_la_groundwater_precedent_20261219.py
 permissions:
-  contents: write
+  contents: read
 jobs:
   insert-and-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: true
+          persist-credentials: false
       - name: Insert one sourced LA card
         run: python3 scripts/add_la_groundwater_precedent_20261219.py
       - name: Verify source text and inline JS
@@ -35,10 +35,5 @@ jobs:
             subprocess.run(['node','--check',f.name],check=True)
           print('PASS: LA source, existing precedents, Dutch source preserved; JS parsed')
           PY
-      - name: Commit checked index.html
-        run: |
-          git config user.name "earthline-repair-bot"
-          git config user.email "earthline-repair-bot@users.noreply.github.com"
-          git add index.html
-          git commit -m "Cite Los Angeles stormwater recharge project within Bioswales Explained precedents"
-          git push origin HEAD:repair/la-guardian-precedent-20261219
+      - name: Review generated candidate diff (no repository mutation)
+        run: git diff --stat -- index.html
