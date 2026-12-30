@@ -31270,7 +31270,10 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     const match=norm(q).match(/^(.+) (vt|vermont|mi|michigan)(?: usa?| united states(?: of america)?)?$/);
     if(!match||/^\d+\s/.test(match[1]))return null;
     const vt=match[2][0]==='v',code=vt?'VT':'MI',stateName=vt?'Vermont':'Michigan';
-    const candidates=censusVTMI.filter(([st,name])=>st===code&&[norm(name),norm(name).replace(/ (?:city|village|cdp|town|(?:charter )?township)$/,'')].includes(match[1]));
+    return selectCensusPlace(censusVTMI,code,stateName,match,norm);
+  }
+  function selectCensusPlace(rows,code,stateName,match,norm){
+    const candidates=rows.filter(([st,name])=>st===code&&[norm(name),norm(name).replace(/ (?:city|village|cdp|town|municipality|borough|(?:charter )?township)$/,'')].includes(match[1]));
     if(!candidates.length)return null;
     const rank=name=>norm(name)===match[1]?0:/ city$/i.test(name)?1:/ (village|CDP)$/i.test(name)?2:3;
     candidates.sort((a,b)=>rank(a[1])-rank(b[1]));
@@ -31280,8 +31283,26 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     const dy=35/111.32,dx=dy/Math.cos(lat*Math.PI/180);
     return {name,label,fullName:label+', USA',sub:stateName+', USA',countryCode:'us',placeType:'place',lat,lng,planning:true,zoomHint:9,analysisBBox:true,townSpanKm:70,bbox:[lng-dx,lat-dy,lng+dx,lat+dy]};
   }
+  const censusByState=new Map();
+  async function usPlaceByState(q){
+    const norm=v=>String(v).toLowerCase().replace(/\./g,'').replace(/\bsaint\b/g,'st').replace(/[\s,]+/g,' ').trim();
+    const text=norm(q).replace(/ (?:usa?|united states(?: of america)?)$/,'');
+    if(/^\d+\s/.test(text))return null;
+    let profile,suffix;
+    for(const item of window.EARTHLINE_US_STATE_REGISTRY_16556){
+      for(const term of [norm(item.query),norm(item.abbr)]){
+        if(text.endsWith(' '+term)&&(!suffix||term.length>suffix.length)){profile=item;suffix=term}
+      }
+    }
+    if(!profile||['MI','VT'].includes(profile.abbr))return null;
+    const code=profile.abbr,place=text.slice(0,-suffix.length-1);
+    if(!censusByState.has(code))censusByState.set(code,fetch('/census-2024/'+code+'.json',{signal:AbortSignal.timeout(4500)}).then(r=>r.ok?r.json():null).catch(()=>null));
+    const rows=await censusByState.get(code);
+    if(!Array.isArray(rows)){censusByState.delete(code);return null}
+    return selectCensusPlace(rows,code,profile.query,[null,place],norm);
+  }
   async function resolveSearch(q){
-    const qk=key(q),profile16549=(typeof earthlineJurisdictionProfile16549==='function'?earthlineJurisdictionProfile16549(q):null),preset=PRESETS[qk]||censusPlaceVTMI(q);
+    const qk=key(q),profile16549=(typeof earthlineJurisdictionProfile16549==='function'?earthlineJurisdictionProfile16549(q):null),preset=PRESETS[qk]||censusPlaceVTMI(q)||(!profile16549&&await usPlaceByState(q));
     const s=state();
     /* EARTHLINE 16777 — registered U.S. states are authoritative before legacy
        place presets. This is a routing/identity repair only; science is unchanged. */
@@ -33934,7 +33955,7 @@ try{
   }
   function compass(){const c=document.querySelector('.compass');if(!c)return;c.style.display='block';c.setAttribute('role','button');c.tabIndex=0;const reset=()=>{try{map().easeTo({bearing:0,pitch:0,duration:350});}catch(_){}};c.onclick=reset;c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();reset();}};}
   function install(){if(installed)return;installed=true;hideUnapproved();installSearch();installButtons();compass();setBusy(false,'RUN ANALYSIS');window.earthlineRunAnalysis=action;window.earthlineLiveRegionalRun15970=action;document.documentElement.dataset.earthlineLiveRegional=BUILD;console.log('[Earthline] '+BUILD+' installed — live data only; no fallback regional data.');}
-  window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147={ensureLayers,hydrology,makeContours,makeFlows,makeSwales,stitchContourSegments,chaikin,analysisBounds,isRegional,resolvePreset:q=>PRESETS[key(q)]||censusPlaceVTMI(q)||null,knownPropertyPreset,normalizeSearchAlias,loadDEM,loadAquifers,loadUSGSKarstAquifers,loadIGRACAquifers,normalizeUSGSKarst,bboxIntersectsContiguousUS,settleRenderedScientificLayers,createRunToken,isCurrentRun,boundsHash,clearForSubmission,recordRun};window.__EARTHLINE_REGIONAL_TEST_HOOKS_16126=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147;window.__EARTHLINE_REGIONAL_TEST_HOOKS_16125=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147;window.__EARTHLINE_REGIONAL_TEST_HOOKS_16030=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147;window.__EARTHLINE_REGIONAL_TEST_HOOKS_16010=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16030;
+  window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147={ensureLayers,hydrology,makeContours,makeFlows,makeSwales,stitchContourSegments,chaikin,analysisBounds,isRegional,usPlaceByState,resolvePreset:q=>PRESETS[key(q)]||censusPlaceVTMI(q)||null,knownPropertyPreset,normalizeSearchAlias,loadDEM,loadAquifers,loadUSGSKarstAquifers,loadIGRACAquifers,normalizeUSGSKarst,bboxIntersectsContiguousUS,settleRenderedScientificLayers,createRunToken,isCurrentRun,boundsHash,clearForSubmission,recordRun};window.__EARTHLINE_REGIONAL_TEST_HOOKS_16126=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147;window.__EARTHLINE_REGIONAL_TEST_HOOKS_16125=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147;window.__EARTHLINE_REGIONAL_TEST_HOOKS_16030=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147;window.__EARTHLINE_REGIONAL_TEST_HOOKS_16010=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16030;
   window.__EARTHLINE_REGIONAL_TEST_HOOKS_15990=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16010;
   window.__EARTHLINE_REGIONAL_TEST_HOOKS_15980=window.__EARTHLINE_REGIONAL_TEST_HOOKS_15990;
   window.EARTHLINE_REGIONAL_DATA_SOURCES_15970={watersheds:HYDRO,aquifersGlobal:AQUIFER_WFS,aquifersUSCarbonateKarst:USGS_KARST,terrain:TERRARIUM,currentGroundwater:GRACE_CURRENT,baselineGroundwater:GROUNDWATER};
