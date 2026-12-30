@@ -1,0 +1,79 @@
+name: usa-state-screen-preview
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/usa-state-screen-preview.yml]
+permissions: {contents: read}
+jobs:
+  states:
+    strategy:
+      fail-fast: false
+      matrix:
+        batch: [0,1,2]
+    env:
+      BATCH: ${{ matrix.batch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: repair/us-water-validation-1230
+          fetch-depth: 2
+      - run: |
+          test "$(git rev-parse HEAD^)" = 760d60bc43536582aeb259c4d006f5763d212af2
+          test "$(find state-water -name '*.geojson' | wc -l)" = 48
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const file of ['index.html','v2/index.html']){
+            let s=fs.readFileSync(file,'utf8');
+            for(const [a,b] of [["  async function loadAquifers(b,runToken,optionalBoundary16565=null,location=null){","  async function stateWaterContext(b,runToken,loc){\n    const profile=window.EARTHLINE_US_STATE_REGISTRY_16556.find(p=>p.id===loc?.jurisdictionProfileId16556&&p.query===loc.name);\n    if(!profile||loc.focusMode||['VT','NH'].includes(profile.abbr))return null;\n    const code=profile.abbr,mp=map();\n    const res=await fetch('/state-water/'+code+'.geojson?v=1',{signal:AbortSignal.timeout(5000)});\n    if(!res.ok)return null;\n    const geo=await res.json();\n    if(!isCurrentRun(runToken)||geo.state!==profile.query||!geo.features?.length||!geo.source)return null;\n    if(code==='AK'){\n      if(!geo.features.every(f=>f.geometry?.type==='Point'))return null;\n      const id='ak-regional-well-logs';\n      if(!mp.getSource(id))mp.addSource(id,{type:'geojson',data:geo,attribution:'Alaska DNR WELTS'});\n      else mp.getSource(id).setData(geo);\n      if(!mp.getLayer(id))mp.addLayer({id,type:'circle',source:id,paint:{'circle-color':'#ffb34b','circle-stroke-width':1,'circle-stroke-color':'#442607','circle-radius':['interpolate',['linear'],['get','count'],1,3,100,5,1000,8]}});\n      if(!mp.getLayer(id+'-labels'))mp.addLayer({id:id+'-labels',type:'symbol',source:id,layout:{'text-field':['get','name'],'text-size':12,'text-offset':[0,1.25],'text-optional':true,'symbol-sort-key':['-',0,['get','count']]},paint:{'text-color':'#ffe5ac','text-halo-color':'#172437','text-halo-width':2}});\n      window.earthlineAKLogsToken=runToken;\n      for(const layer of [id,id+'-labels'])mp.setLayoutProperty(layer,'visibility','visible');\n      regionalAquiferSource=geo.source;\n      regionalAquiferBoundaryClass='Well log clusters only. Aquifer boundaries unavailable.';\n      return 0;\n    }\n    if(!geo.features.every(f=>['Polygon','MultiPolygon'].includes(f.geometry?.type)))return null;\n    if(!guardedSetGeo(runToken,mp,IDS.aquifer,geo,'state-groundwater-context'))return 0;\n    regionalAquiferSource=geo.source;\n    regionalAquiferBoundaryClass='State-clipped regional groundwater context. Not a parcel boundary.';\n    window.EARTHLINE_REGIONAL_AQUIFER_AUDIT_16126={source:geo.source,bounds:b,features:geo.features.length,transport:'state-geojson',boundaryClass:regionalAquiferBoundaryClass,loadedAt:new Date().toISOString()};\n    return geo.features.length;\n  }\n  async function loadAquifers(b,runToken,optionalBoundary16565=null,location=null){\n    if(!isCurrentRun(runToken))return 0;\n    if(location?.jurisdictionProfileId16556){\n      try{\n        const count=await stateWaterContext(b,runToken,location);\n        if(count!==null)return count;\n      }catch(err){console.warn('State groundwater data unavailable',err.message)}\n      if(!isCurrentRun(runToken))return 0;\n    }"],["html.earthline-panel-open-16188 #earthlinePanel16188{transform:translateX(0)}","html.earthline-panel-open-16188 #earthlinePanel16188{transform:translateX(0)}\n@media(max-width:760px){html.earthline-panel-open-16188 #earthlineCrosshairMoveHint17093{display:none!important;pointer-events:none!important}}"],["const src=m.getSource?.('el-live-aquifer-15970');","for(const id of ['ak-regional-well-logs','ak-regional-well-logs-labels']){\n      const show=!propertyActive&&analysisTier==='regional'&&window.earthlineAKLogsToken&&window.earthlineAKLogsToken===window.EARTHLINE_ACTIVE_RUN_TOKEN_16151;\n      const visibility=show?'visible':'none';\n      if(m.getLayer(id)&&m.getLayoutProperty(id,'visibility')!==visibility)m.setLayoutProperty(id,'visibility',visibility);\n    }\n    const src=m.getSource?.('el-live-aquifer-15970');"],["failures16198.push('mapped aquifer geometry')","failures16198.push(window.earthlineAKLogsToken===runToken?'aquifer boundaries. Orange dots show Alaska DNR well logs grouped by ¼° cell':'mapped aquifer geometry')"],["function setPanel16188(open){document.documentElement.classList.toggle('earthline-panel-open-16188',!!open);","function setPanel16188(open){document.documentElement.classList.toggle('earthline-panel-open-16188',!!open);if(open&&innerWidth<=760)document.getElementById('earthlineCrosshairMoveHint17093')?.remove();"],["const isVermont=/\\bvermont\\b|\\bvt\\b/i.test(q)||((loc&&loc.lat)>=42.7&&(loc&&loc.lat)<=45.1&&(loc&&loc.lng)>=-73.5&&(loc&&loc.lng)<=-71.4);","const isVermont=loc?.jurisdictionProfileId16556?loc.jurisdictionProfileId16556==='us-vt':!!window.earthlineStateAtParcel?.(Number(loc?.lng),Number(loc?.lat),'Vermont');"]]){if(s.split(a).length!==2)throw Error(file+' '+a.slice(0,80));s=s.replace(a,()=>b)}
+            for(const m of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())new vm.Script(m[1]);
+            fs.writeFileSync(file,s);
+          }
+          JS
+          git diff --check
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+          page.on('pageerror',e=>console.log('ERROR',e.message.slice(0,130)));
+          await page.route('https://earthlinedevelopment.org/**',r=>{
+            const f=new URL(r.request().url()).pathname;
+            if(f==='/')return r.fulfill({path:'index.html',contentType:'text/html'});
+            if(/^\/state-water\/[A-Z]{2}\.geojson$/.test(f))return r.fulfill({path:f.slice(1),contentType:'application/geo+json'});
+            return r.continue();
+          });
+          await page.goto('https://earthlinedevelopment.org/?usa='+Date.now(),{waitUntil:'domcontentloaded'});
+          const names=await page.evaluate(()=>window.EARTHLINE_US_STATE_REGISTRY_16556.map(p=>p.query));
+          if(names.length!==50)throw Error('state registry');
+          for(const q of [['Vermont','Utah','Texas','Tennessee'],['Alaska','Alabama','Hawaii','Michigan'],['Delaware','Rhode Island','New Hampshire','Wyoming']][process.env.BATCH]){
+            const start=Date.now();
+            try{
+              if(!await page.evaluate(()=>document.documentElement.classList.contains('earthline-panel-open-16188')))await page.locator('#earthlineRailSearch16188').click();
+              await page.waitForTimeout(350);
+              const prev=await page.evaluate(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.runToken);
+              await page.locator('#searchInput').fill(q);
+              await page.locator('#searchInput').press('Escape');
+              await page.locator('#runBtn').click({timeout:12000});
+              await page.waitForFunction(p=>{const d=window.EARTHLINE_DISPLAYED_RUN_16151;return d?.runToken!==p&&d?.contextComplete&&d.tier==='regional'||document.documentElement.dataset.earthlineRunState==='failed'},prev,{timeout:60000}).catch(()=>{});
+              await page.waitForTimeout(2500);
+              if(await page.evaluate(()=>document.documentElement.classList.contains('earthline-panel-open-16188')))await page.locator('#earthlineRailSearch16188').click();
+              await page.waitForTimeout(1000);
+              const r=await page.evaluate(({q,prev})=>{
+                const d=window.EARTHLINE_DISPLAYED_RUN_16151,m=earthlineMap,c=m.getCenter(),bb=M.loc?.bbox||[],pkg=window.EARTHLINE_ACTIVE_JURISDICTION_PACKAGE_16556;
+                const sources=['aquifer','flows','contours','swales'].map(x=>m.getSource('el-live-'+x+'-15970')?._data?.features?.length||0);
+                const layers=['aquifer-fill','flow-line','flow-arrow','contour-line','swale-line'].map(x=>{const id='el-live-'+x+'-15970';return m.getLayer(id)?m.queryRenderedFeatures({layers:[id]}).length:0});
+                const a=window.EARTHLINE_REGIONAL_DISPLAY_AUDIT_16040,svg=document.querySelector('#earthlineRegionalVectorOverlay16020');
+                const overlay=[a?.contourLines,a?.elevationLabels,a?.swaleLines,a?.swaleGradeLabels,svg?.getBoundingClientRect().width,svg?.querySelectorAll('path').length];
+                return {q,ak:m.getLayer("ak-regional-well-logs")?m.queryRenderedFeatures({layers:["ak-regional-well-logs"]}).length:0,aq:window.EARTHLINE_REGIONAL_AQUIFER_AUDIT_16126?.transport,overlay,loc:M.loc?.name,ok:!!(d?.runToken!==prev&&d?.contextComplete&&d.tier==='regional'&&M.loc?.name===q&&pkg?.location?.name===q),center:[c.lng,c.lat],bb,sources,layers,status:document.querySelector('#earthlineVermontStatus16147')?.innerText?.slice(0,180),rain:document.querySelector('#earthlineAverageRainfall16488')?.innerText};
+              },{q,prev});
+              r.seconds=Math.round((Date.now()-start)/100)/10;
+              console.log('STATE',JSON.stringify(r));
+              if(!r.ok||!r.layers[1]||!r.overlay[0]||!r.overlay[2]||(q==='Alaska'?!r.ak:(!r.layers[0]||r.ak)))process.exitCode=1;
+            }catch(e){console.log('STATE',JSON.stringify({q,error:e.message.slice(0,620)}));process.exitCode=1}
+          }
+          await browser.close();
+          JS
+          node test.mjs
