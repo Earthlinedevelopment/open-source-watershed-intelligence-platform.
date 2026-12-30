@@ -1,0 +1,75 @@
+name: parcel-state-repeat-preview
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/parcel-state-repeat-preview.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [essex,mi,nl,detroit]
+    env:
+      SITE: ${{ matrix.site }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          test "$(git rev-parse HEAD)" = 315b1aaf59120bf76f0a1e654faeac702ccd2bd5
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const file of ['index.html','v2/index.html']){
+            let s=fs.readFileSync(file,'utf8');
+            for(const [a,b] of [["function mapSvg(d,small=false){","  window.earthlineStateAtParcel=(lng,lat,stateName)=>{\n    const rings=EL_US_STATE_SHAPES[stateName]?.rings;\n    if(!rings||!Number.isFinite(lng)||!Number.isFinite(lat))return false;\n    return rings.some(ring=>{\n      let hit=false;\n      for(let i=0,j=ring.length-1;i<ring.length;j=i++){\n        const [x,y]=ring[i],[a,b]=ring[j];\n        if((y>lat)!==(b>lat)&&lng<(a-x)*(lat-y)/(b-y)+x)hit=!hit;\n      }\n      return hit;\n    });\n  };\nfunction mapSvg(d,small=false){"],["        (site.lng>=-86.15&&site.lng<=-85.45&&site.lat>=44.76&&site.lat<=45.42||window.EARTHLINE_PROFILE_LOCATION_16554?.profileId==='us-mi');","        window.earthlineStateAtParcel(site.lng,site.lat,'Michigan');"],["  const text=String((loc.label||loc.name||loc.query||\"\")+\" \"+(loc.state||\"\")).toLowerCase();\n  return (Number.isFinite(lng)&&Number.isFinite(lat)&&lng>=-73.50&&lng<=-71.35&&lat>=42.70&&lat<=45.05)||/\\bvermont\\b|\\bvt\\b/.test(text);","  return lng>=-73.50&&lng<=-71.35&&lat>=42.70&&lat<=45.05&&window.earthlineStateAtParcel(lng,lat,'Vermont');"],["    const rechargeOn=propertyCommitted&&!!(M.layers&&M.layers.recharge&&M.layers.recharge.on)&&validationView===\"all\";","    const rechargeOn=property&&propertyCommitted&&!!(M.layers&&M.layers.recharge&&M.layers.recharge.on)&&validationView===\"all\";"],["    const aquiferOn=propertyCommitted&&!state.propertyAquiferHold16359&&!!(M.layers&&M.layers.usgsAquifer&&M.layers.usgsAquifer.on)&&validationView===\"all\";","    const aquiferOn=property&&propertyCommitted&&!state.propertyAquiferHold16359&&!!(M.layers&&M.layers.usgsAquifer&&M.layers.usgsAquifer.on)&&validationView===\"all\";"],["    if(!propertyActive)for(const id of ['mi-well-evidence','nl-parcel-regis','nl-parcel-regis-label','nl-dtm-contours','nl-dtm-contours-text'])if(m.getLayer(id))m.setLayoutProperty(id,'visibility','none');","    if(!propertyActive)for(const id of ['earthline-aquifers-fill','earthline-aquifers-outer','earthline-aquifers-line','earthline-aquifers-highlight','earthline-aquifers-dash','earthline-aquifers-label','earthline-aquifer-wells-16398','earthline-aquifer-evidence-label-16398','earthline-aquifer-label-points-layer-15788','mi-well-evidence','nl-parcel-regis','nl-parcel-regis-label','nl-dtm-contours','nl-dtm-contours-text'])if(m.getLayer(id)&&m.getLayoutProperty(id,'visibility')!=='none')m.setLayoutProperty(id,'visibility','none');"],["    if(!nlCurrent&&src&&src._data?.features?.length)aquiferCache=src._data;","    aquiferCache=!nlCurrent&&!propertyActive&&src?._data?.features?.length?src._data:null;"],["      if(src&&aquiferCache&&(!src._data||!src._data.features?.length)){\n        try{src.setData(aquiferCache)}catch(_){}\n      }",""],["        const sameKnown15873=known15873.some(k=>k===enteredNorm15873||k.includes(enteredNorm15873)||enteredNorm15873.includes(k));","        const sameKnown15873=known15873.some(k=>k===enteredNorm15873);"],["            }else if(mapReady()){\n              const c15873=earthlineMap.getCenter();\n              const anchor15873={lng:Number(c15873&&c15873.lng),lat:Number(c15873&&c15873.lat)};\n              if(Number.isFinite(anchor15873.lng)&&Number.isFinite(anchor15873.lat)){\n                const selected15873=selectedMapIdentity15801(loc15873,anchor15873);\n                M.loc=Object.assign({},selected15873);\n                M.appliedSearchText=entered;\n                M.runLocationDecision15873={mode:\"current-map-fallback\",entered,timedOut:timedOut15873,at:Date.now()};\n                earthlineNotice(\"Address lookup was unavailable — analyzing the current map-center property instead.\");\n              }else{\n                clearAllAnalysisOutput15801(\"search-and-map-unavailable\");\n                earthlineNotice(\"Analysis blocked — neither the searched location nor current map center was available.\");\n                return false;\n              }\n            }else{\n              clearAllAnalysisOutput15801(\"search-did-not-resolve\");\n              earthlineNotice(\"Search did not resolve and the map is unavailable. No analysis was rendered.\");\n              return false;\n            }","            }else{\n              clearAllAnalysisOutput15801(\"search-did-not-resolve\");\n              M.runLocationDecision15873={mode:\"unresolved\",entered,timedOut:timedOut15873,at:Date.now()};\n              earthlineNotice(\"Location not found. Check the place and region or select a property with the crosshair.\");\n              return false;\n            }"],["if(rainEl)rainEl.textContent=rain==null?'—':(Math.round(rain*10)/10)+' in';return true}","if(rainEl){\n      const modelDefault=rain===30&&!model()?.loc?.precipSource;\n      const text=rain==null?'—':(Math.round(rain*10)/10)+' in'+(modelDefault?' · model default':'');\n      if(rainEl.textContent!==text)rainEl.textContent=text;\n    }return true}"]]){if(s.split(a).length!==2)throw Error(file+' '+a.slice(0,80));s=s.replace(a,()=>b)}
+            for(const m of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())new vm.Script(m[1]);
+            fs.writeFileSync(file,s);
+          }
+          JS
+          git diff --check
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1520,height:820}});
+          page.on('pageerror',e=>console.log('RESULT error',e.message.slice(0,135)));
+          await page.route('https://earthlinedevelopment.org/**',r=>{
+            const f=new URL(r.request().url()).pathname;
+            if(f==='/'||f==='/v2/')return r.fulfill({path:f.slice(1)+'index.html',contentType:'text/html'});
+            return r.continue();
+          });
+          await page.goto('https://earthlinedevelopment.org/'+(process.env.SITE==='essex'?'v2/':'')+'?mi='+Date.now(),{waitUntil:'domcontentloaded'});
+          const site=process.env.SITE;
+          const [q,a,b]=({detroit:['Detroit, Michigan',[-83.062,42.335],[-83.041,42.301]],mi:['Peshawbestown, Michigan',[-85.61648,45.02459],[-85.61648,45.02459]],essex:['st. albans, vermont',[-73.084462,44.812395],[-73.012909,44.513845]],nl:['netherlands country',[5.2913,52.13260],[5.28486,52.13253]]})[site];
+          async function report(name){
+            const r=await page.evaluate(()=>{
+              const m=earthlineMap,d=window.EARTHLINE_DISPLAYED_RUN_16151,e=window.EARTHLINE_ELDER_TREE_LAST_17097,ls=m.getStyle().layers;
+              return {tier:d?.tier,center:m.getCenter(),vt:document.querySelector('#earthlineAquiferTopText16501')?.innerText?.slice(0,100),audit:M.usgsAquiferStatus,loc:M.loc?.name,precip:M.loc?.precipIn,rain:document.body.innerText.match(/Average yearly rainfall:.{0,3}\s*[^\n]+/i)?.[0],elder:e?.featureCount,estate:e?.state,swales:M.authoritativeSafeSwales15815?.features?.length,zones:M.rechZones?.length,dem:M.demSource,status:document.querySelector('#earthlineVermontStatus16147')?.innerText?.slice(0,120),layers:ls.filter(l=>/aquifer.*(?:fill|label|evidence)|regis|mi-well|swale-strip|elder-tree|safe-life|natural-flip|dtm-contours|flow-line/.test(l.id)).map(l=>[l.id,m.queryRenderedFeatures({layers:[l.id]}).length]).filter(x=>x[1])}
+            });
+            console.log('RESULT',name,JSON.stringify(r));
+            return r;
+          }
+          async function regional(){
+            const prev=await page.evaluate(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.runToken);
+            await page.locator('#searchInput').fill(q);
+            await page.locator('#searchInput').press('Escape');
+            await page.locator('#runBtn').click();
+            await page.waitForFunction(p=>{const d=window.EARTHLINE_DISPLAYED_RUN_16151;return d?.runToken!==p&&d?.contextComplete&&d.tier==='regional'},prev,{timeout:42000}).catch(()=>{});
+            await page.waitForTimeout(3000);
+            const r=await report('regional');if(r.tier!=='regional'||r.layers.some(([id])=>/earthline-aquifers-|mi-well|nl-parcel|swale-strip/.test(id))||!r.layers.some(([id])=>/el-live-aquifer-fill|nl-regis-extent/.test(id)))process.exitCode=1;
+          }
+          await regional();
+          for(const c of [a,b]){
+            await page.evaluate(center=>earthlineMap.jumpTo({center,zoom:16.37}),c);
+            await page.waitForTimeout(2400);
+            await page.locator('#earthlineDeclareProperty16169').click();
+            await page.waitForTimeout(17500);
+            const r=await report('parcel');if((site==='mi'&&r.swales!==2)||((site==='mi'||site==='detroit'&&c===a)!==r.layers.some(([id])=>id==='mi-well-evidence'))||(site==='nl'&&!r.layers.some(([id])=>id==='nl-parcel-regis-label'))||r.tier!=='property'||Math.abs(r.center.lng-c[0])>.0001)process.exitCode=1;
+          }
+          await regional();
+          await browser.close();
+          JS
+          node test.mjs
