@@ -1,0 +1,27 @@
+name: leelanau-near
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/leelanau-near.yml]
+permissions: {contents: read}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -fLsS https://www.deq.state.mi.us/gis-data/downloads/waterwells/Leelanau_WaterWells.zip -o /tmp/w.zip
+          unzip -l /tmp/w.zip | head -25
+          pip install -q pyshp pyproj
+          python - <<'PY'
+          import shapefile,zipfile
+          z=zipfile.ZipFile('/tmp/w.zip')
+          for n in z.namelist():
+              if n.lower().endswith('.prj'):print('RESULT',z.read(n)[:200])
+              if n.lower().endswith('.shp'):
+                  r=shapefile.Reader(shp=z.open(n),dbf=z.open(n[:-4]+'.dbf'),encodingErrors='ignore')
+                  from collections import Counter
+                  import math
+                  rows=[(x.shape.points[0],x.record.AQ_TYPE,x.record.WEL_STATUS,x.record.WELL_TYPE,x.record.WELL_DEPTH,x.record.SWL,x.record.WELLID) for x in r.iterShapeRecords() if x.shape.points]
+                  near=[x for x in rows if math.hypot((x[0][0]+85.61648)*78700,(x[0][1]-45.02459)*111320)<1000]
+                  print('RESULT',len(near),len(set(t[-1] for t in near)),Counter(t[1] for t in near),Counter(t[2] for t in near),Counter(t[3] for t in near))
+          PY
