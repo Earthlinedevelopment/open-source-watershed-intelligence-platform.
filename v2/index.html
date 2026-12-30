@@ -38338,6 +38338,18 @@ html[data-earthline-analysis-tier="property"] #earthlineDiagramLegend16080{displ
   function makeControl16188(id,label,glyph){const el=makeNode16188('div',id,'el-rail-control-16188',glyph);el.setAttribute('role','button');el.setAttribute('tabindex','0');el.setAttribute('aria-label',label);el.title=label;return el}
   function activate16188(el,fn){el.addEventListener('click',fn);el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn(e)}})}
   function panelMap16188(){try{return window.earthlineMap||earthlineMap||null}catch(_){return window.earthlineMap||null}}
+  // A region publishes twice. Respect a manual reopen between those events.
+  let phoneRegionalToken='';
+  document.addEventListener('earthline:analysis-complete',()=>{
+    const d=window.EARTHLINE_DISPLAYED_RUN_16151;
+    if(!d?.runToken||d.tier!=='regional'||d.runToken===phoneRegionalToken)return;
+    phoneRegionalToken=d.runToken;
+    if(innerWidth<=760&&document.documentElement.classList.contains('earthline-panel-open-16188')){
+      document.getElementById('searchInput')?.blur();
+      document.getElementById('earthlineSearchSuggestions15970')?.classList.remove('open');
+      setPanel16188(false);
+    }
+  });
   function setPanel16188(open){document.documentElement.classList.toggle('earthline-panel-open-16188',!!open);const c=document.getElementById('earthlineRailSearch16188');if(c)c.classList.toggle('active',!!open);setTimeout(()=>{const m=panelMap16188();if(m&&typeof m.resize==='function')m.resize()},220)}
   function currentRegionalToken16244(){return String(document.documentElement.dataset.earthlineActiveRun||window.EARTHLINE_ACTIVE_RUN_TOKEN_16151||window.EARTHLINE_ACTIVE_RUN_TOKEN_16147||'')}
   function ensureOrb16233(buttonId){
