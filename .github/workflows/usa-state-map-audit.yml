@@ -1,0 +1,51 @@
+name: usa-state-map-audit
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/usa-state-map-audit.yml]
+permissions: {contents: read}
+jobs:
+  states:
+    strategy:
+      fail-fast: false
+      matrix:
+        batch: [0,1,2,3,4,5,6,7,8,9]
+    env:
+      BATCH: ${{ matrix.batch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1520,height:820}});
+          page.on('pageerror',e=>console.log('ERROR',e.message.slice(0,130)));
+          await page.goto('https://earthlinedevelopment.org/?usa='+Date.now(),{waitUntil:'domcontentloaded'});
+          const names=await page.evaluate(()=>window.EARTHLINE_US_STATE_REGISTRY_16556.map(p=>p.query));
+          if(names.length!==50)throw Error('state registry');
+          for(const q of names.slice(5*process.env.BATCH,5*process.env.BATCH+5)){
+            const start=Date.now();
+            try{
+              const prev=await page.evaluate(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.runToken);
+              await page.locator('#searchInput').fill(q);
+              await page.locator('#searchInput').press('Escape');
+              await page.locator('#runBtn').click({timeout:12000});
+              await page.waitForFunction(p=>{const d=window.EARTHLINE_DISPLAYED_RUN_16151;return d?.runToken!==p&&d?.contextComplete&&d.tier==='regional'||document.documentElement.dataset.earthlineRunState==='failed'},prev,{timeout:60000}).catch(()=>{});
+              await page.waitForTimeout(2500);
+              const r=await page.evaluate(({q,prev})=>{
+                const d=window.EARTHLINE_DISPLAYED_RUN_16151,m=earthlineMap,c=m.getCenter(),bb=M.loc?.bbox||[],pkg=window.EARTHLINE_ACTIVE_JURISDICTION_PACKAGE_16556;
+                const sources=['aquifer','flows','contours','swales'].map(x=>m.getSource('el-live-'+x+'-15970')?._data?.features?.length||0);
+                const layers=['aquifer-fill','flow-line','flow-arrow','contour-line','swale-line'].map(x=>{const id='el-live-'+x+'-15970';return m.getLayer(id)?m.queryRenderedFeatures({layers:[id]}).length:0});
+                return {q,loc:M.loc?.name,ok:!!(d?.runToken!==prev&&d?.contextComplete&&d.tier==='regional'&&M.loc?.name===q&&pkg?.location?.name===q),center:[c.lng,c.lat],bb,sources,layers,status:document.querySelector('#earthlineVermontStatus16147')?.innerText?.slice(0,180),rain:document.querySelector('#earthlineAverageRainfall16488')?.innerText};
+              },{q,prev});
+              r.seconds=Math.round((Date.now()-start)/100)/10;
+              console.log('STATE',JSON.stringify(r));
+              if(!r.ok||!r.layers[1]||!r.sources[2])process.exitCode=1;
+            }catch(e){console.log('STATE',JSON.stringify({q,error:e.message.slice(0,120)}));process.exitCode=1}
+          }
+          await browser.close();
+          JS
+          node test.mjs
