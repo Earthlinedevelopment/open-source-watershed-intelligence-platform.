@@ -1,0 +1,20 @@
+name: us-reservoir-geo-check
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/us-reservoir-geo-check.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python - <<'PY'
+          import requests
+          for q in ['WELTS Alaska','Alaska wells DNR','WHYMAP groundwater global type:"Feature Service"']:
+              j=requests.get('https://www.arcgis.com/sharing/rest/search',params=dict(q=q,f='json',num=20)).json()
+              for a in j.get('results',[])[:6]:print('DATA',a['title'],a['owner'],a.get('url'))
+          for url in ['https://services2.arcgis.com/S8zZg9pg23JUEexQ/arcgis/rest/services/HYDRO_GroundwaterReservois/FeatureServer','https://services2.arcgis.com/S8zZg9pg23JUEexQ/arcgis/rest/services/HYDRO_GroundwaterReservois/FeatureServer/0']:
+              j=requests.get(url,params=dict(f='json')).json()
+              print('DATA',j.get('layers'),[x['name'] for x in j.get('fields',[])],j.get('description','')[:275])
+          PY
