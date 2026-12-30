@@ -1,0 +1,80 @@
+name: all-states-query-preview
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/all-states-query-preview.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          test "$(git rev-parse HEAD)" = 8138daa9d67c2cbc449c9ab2a4ec64af78bf9ec9
+          python - <<'PY'
+          import urllib.request,zipfile,io,csv,json,re
+          codes=["AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY"]
+          towns=[]
+          for t in ['place','cousubs']:
+              for st in ['national']:
+                  url=f'https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_{t}_{st}.zip'
+                  z=zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(url,timeout=18).read()))
+                  rows=list(csv.DictReader(z.read(z.namelist()[0]).decode('latin1').splitlines(),delimiter='\t'))
+                  print('RESULT',len(rows),list(rows[0]))
+                  for r in rows:
+                      r={k.strip():v.strip() for k,v in r.items()}
+                      if r["USPS"] not in codes:continue
+                      if re.search(r'Albans|Peshawbestown|Essex Junction|Rutland city',r['NAME']):print('RESULT',r['NAME'],r['INTPTLAT'],r['INTPTLONG'])
+                      towns.append([r['USPS'],r['NAME'],float(r['INTPTLAT']),float(r['INTPTLONG'])])
+          print('RESULT counts',len(towns),len(set(r[0] for r in towns)))
+          import os
+          assert len(set(r[0] for r in towns))==50
+          os.makedirs('census-2024',exist_ok=True)
+          for code in codes:
+              if code in ['VT','MI']:continue
+              items=[r for r in towns if r[0]==code]
+              assert len(items)>0
+              open('census-2024/'+code+'.json','w').write(json.dumps(items,separators=(',',':'))+'\n')
+          PY
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const file of ['index.html','v2/index.html']){
+            let s=fs.readFileSync(file,'utf8');
+            for(const [a,b] of [["    const candidates=censusVTMI.filter(([st,name])=>st===code&&[norm(name),norm(name).replace(/ (?:city|village|cdp|town|(?:charter )?township)$/,'')].includes(match[1]));\n","    return selectCensusPlace(censusVTMI,code,stateName,match,norm);\n  }\n  function selectCensusPlace(rows,code,stateName,match,norm){\n    const candidates=rows.filter(([st,name])=>st===code&&[norm(name),norm(name).replace(/ (?:city|village|cdp|town|(?:charter )?township)$/,'')].includes(match[1]));\n"],["  async function resolveSearch(q){","  const censusByState=new Map();\n  async function usPlaceByState(q){\n    const norm=v=>String(v).toLowerCase().replace(/\\./g,'').replace(/\\bsaint\\b/g,'st').replace(/[\\s,]+/g,' ').trim();\n    const text=norm(q).replace(/ (?:usa?|united states(?: of america)?)$/,'');\n    if(/^\\d+\\s/.test(text))return null;\n    let profile,suffix;\n    for(const item of window.EARTHLINE_US_STATE_REGISTRY_16556){\n      for(const term of [norm(item.query),norm(item.abbr)]){\n        if(text.endsWith(' '+term)&&(!suffix||term.length>suffix.length)){profile=item;suffix=term}\n      }\n    }\n    if(!profile||['MI','VT'].includes(profile.abbr))return null;\n    const code=profile.abbr,place=text.slice(0,-suffix.length-1);\n    if(!censusByState.has(code))censusByState.set(code,fetch('/census-2024/'+code+'.json',{signal:AbortSignal.timeout(4500)}).then(r=>r.ok?r.json():null).catch(()=>null));\n    const rows=await censusByState.get(code);\n    if(!Array.isArray(rows)){censusByState.delete(code);return null}\n    return selectCensusPlace(rows,code,profile.query,[null,place],norm);\n  }\n  async function resolveSearch(q){"],["preset=PRESETS[qk]||censusPlaceVTMI(q);","preset=PRESETS[qk]||censusPlaceVTMI(q)||(!profile16549&&await usPlaceByState(q));"],["isRegional,resolvePreset:q=>","isRegional,usPlaceByState,resolvePreset:q=>"]]){if(s.split(a).length!==2)throw Error(file+' '+a);s=s.replace(a,()=>b)}
+            for(const m of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())new vm.Script(m[1]);
+            fs.writeFileSync(file,s)
+          }
+          JS
+          git diff --check
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1520,height:820}});
+          page.on('pageerror',e=>console.log('RESULT error',e.message.slice(0,135)));
+          await page.context().route('**/*',route=>{
+            const u=new URL(route.request().url()),f=u.pathname.slice(1);
+            if(/^census-2024\/[A-Z]{2}\.json$/.test(f))return route.fulfill({path:f,contentType:'application/json'});
+            if(u.host==='earthlinedevelopment.org'&&['','v2/','nl-property.mjs'].includes(f))return route.fulfill({path:f==='nl-property.mjs'?f:f+'index.html',contentType:f==='nl-property.mjs'?'application/javascript':'text/html'});
+            return route.continue();
+          });
+          await page.goto('https://earthlinedevelopment.org/?mi='+Date.now(),{waitUntil:'domcontentloaded'});
+          const audit=await page.evaluate(async cities=>{
+            const hooks=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147,states=window.EARTHLINE_US_STATE_REGISTRY_16556;
+            const out=[];
+            for(const [i,p] of states.entries()){
+              const q=cities[i]+', '+p.query,loc=hooks.resolvePreset(q)||await hooks.usPlaceByState(q);
+              const ok=earthlineJurisdictionProfile16549(p.query)?.id===p.id&&!!loc&&hooks.isRegional(q,loc)&&!findLoc(q);
+              out.push([p.abbr,ok,q,loc?.label,loc?.lat,loc?.lng]);
+            }
+            return out;
+          },["Birmingham","Anchorage","Phoenix","Little Rock","Sacramento","Denver","Hartford","Dover","Tampa","Savannah","Hilo","Boise City","Chicago","Fort Wayne","Des Moines","Wichita","Frankfort","Baton Rouge","Portland","Annapolis","Boston","Detroit","Minneapolis","Jackson","Kansas City","Billings","Omaha","Reno","Concord","Trenton","Santa Fe","Albany","Raleigh","Fargo","Columbus","Tulsa","Portland","Harrisburg","Providence","Columbia","Sioux Falls","Knoxville","Austin","Salt Lake City","St. Albans","Richmond","Seattle","Charleston","Madison","Cheyenne"]);
+          console.log('RESULT states',audit.length,JSON.stringify(audit.filter(r=>!r[1])));
+          for(const r of audit)console.log('CITY',JSON.stringify(r));
+          if(audit.length!==50||audit.some(r=>!r[1]))process.exitCode=1;
+          await browser.close();
+          JS
+          node test.mjs
