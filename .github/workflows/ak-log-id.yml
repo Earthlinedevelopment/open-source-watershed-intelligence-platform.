@@ -1,0 +1,19 @@
+name: ak-log-id
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/ak-log-id.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python -u - <<'PY'
+          import requests
+          url='https://arcgis.dnr.alaska.gov/arcgis/rest/services/OpenData/NaturalResource_WELTS/MapServer/0'
+          j=requests.get(url,params=dict(f='json')).json()
+          print('DATA',j.get('maxRecordCount'),j.get('advancedQueryCapabilities',{}).get('supportsPagination'),str(j.get('fields')[:2]),str(j.get('fields')[8:10]))
+          for p in [dict(returnCountOnly='true'),dict(resultRecordCount=3,outFields='OBJECTID,WellDepth',outSR=4326,returnGeometry='true',orderByFields='OBJECTID')]:
+              print('DATA',requests.get(url+'/query',params=dict(f='json',where='1=1',**p)).text[:600])
+          PY
