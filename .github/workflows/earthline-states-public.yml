@@ -1,0 +1,68 @@
+name: earthline-states-public
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/earthline-states-public.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          for i in {1..72}; do
+            curl -fsSL "https://earthlinedevelopment.org/$([ "$SITE" = essex ] && echo v2/ || true)?r=$RANDOM" -o /tmp/p || true
+            if grep -Fq 'earthlineStateAtParcel' /tmp/p; then break; fi
+            sleep 5
+          done
+          grep -Fq 'earthlineStateAtParcel' /tmp/p
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+          page.on('pageerror',e=>console.log('RESULT error',e.message.slice(0,135)));
+          await page.goto('https://earthlinedevelopment.org/'+(process.env.TARGET==='v2'?'v2/':'')+'?mi='+Date.now(),{waitUntil:'domcontentloaded'});
+          await page.locator('#earthlineRailSearch16188').click();
+          await page.waitForTimeout(500);
+          await page.locator('#searchInput').fill('st. albans, vermont');
+          await page.locator('#runBtn').click();
+          await page.waitForFunction(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.tier==='regional'&&Math.abs(earthlineMap.getCenter().lat-44.811538)<.035,null,{timeout:50000});
+          await page.waitForTimeout(3200);
+          const p=await page.evaluate(()=>[earthlineMap.getCenter(),M.loc.name,document.querySelector('#earthlineVermontStatus16147')?.innerText?.slice(0,105)]);
+          console.log('RESULT mobile',JSON.stringify(p));
+          if(Math.abs(p[0].lng+73.084462)>.035)process.exitCode=1;
+          const audit=await page.evaluate(async cities=>{
+            const hooks=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147,states=window.EARTHLINE_US_STATE_REGISTRY_16556;
+            const out=[];
+            for(const [i,p] of states.entries()){
+              const q=cities[i]+', '+p.query,loc=hooks.resolvePreset(q)||await hooks.usPlaceByState(q).catch(e=>({label:e.message,failed:true}));
+              const ok=earthlineJurisdictionProfile16549(p.query)?.id===p.id&&!!loc&&!loc.failed&&hooks.isRegional(q,loc)&&!findLoc(q);
+              out.push([p.abbr,ok,q,loc?.label,loc?.lat,loc?.lng]);
+            }
+            return out;
+          },["Birmingham","Anchorage","Phoenix","Little Rock","Sacramento","Denver","Hartford","Dover","Tampa","Savannah","Hilo","Boise City","Chicago","Fort Wayne","Des Moines","Wichita","Frankfort","Baton Rouge","Portland","Annapolis","Boston","Detroit","Minneapolis","Jackson","Kansas City","Billings","Omaha","Reno","Concord","Trenton","Santa Fe","Albany","Raleigh","Fargo","Columbus","Tulsa","Portland","Harrisburg","Providence","Columbia","Sioux Falls","Knoxville","Austin","Salt Lake City","St. Albans","Richmond","Seattle","Charleston","Madison","Cheyenne"]);
+          console.log('RESULT states',audit.length,JSON.stringify(audit.filter(r=>!r[1])));
+          for(const r of audit)console.log('CITY',JSON.stringify(r));
+          if(audit.length!==50||audit.some(r=>!r[1]))process.exitCode=1;
+          const states=await page.evaluate(()=>window.EARTHLINE_US_STATE_REGISTRY_16556.map(x=>x.query));
+          let good=0;
+          for(const name of ['Vermont','Michigan',...states.filter(n=>n!=='Vermont'&&n!=='Michigan')]){
+            const r=await page.evaluate(async n=>{
+              try{
+                const pkg=await earthlineResolveAtomicUSStatePackage16556(earthlineJurisdictionProfile16549(n));
+                const l=pkg.location;
+                return [l.name===n&&Number.isFinite(l.lat)&&Number.isFinite(l.lng)&&l.bbox?.length===4&&window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147.isRegional(n,l),l.lat,l.lng,l.bbox];
+              }catch(e){return [false,e.message]}
+            },name);
+            if(r[0])good++;
+            console.log('RESULT state',name,JSON.stringify(r));
+          }
+          console.log('RESULT total',good);
+          if(good!==50)process.exitCode=1;
+          await browser.close();
+          JS
+          node test.mjs
