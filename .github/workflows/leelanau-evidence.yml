@@ -1,0 +1,25 @@
+name: leelanau-evidence
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/leelanau-evidence.yml]
+permissions: {contents: read}
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python - <<'PY'
+          import requests,re,zipfile,io
+          html=requests.get('https://www.michigan.gov/egle/maps-data/wellogic/water-wells').text
+          for url in re.findall('href="([^"]+)"[^>]*>[^<]*Leelanau',html,re.I):
+              print('RESULT link',url,flush=True)
+              if url.startswith('http'):
+                  r=requests.get(url.replace('http:','https:'),timeout=25)
+                  print('RESULT file',r.status_code,len(r.content),flush=True)
+                  if r.content[:2]==b'PK':print('RESULT files',zipfile.ZipFile(io.BytesIO(r.content)).namelist()[:14])
+          j=requests.get('https://www.arcgis.com/sharing/rest/search',params=dict(q='Wellogic Northwest Michigan type:"Feature Service"',f='json',num=30)).json()
+          for a in j.get('results',[]):print('RESULT service',a['title'],a['owner'],a.get('url'))
+          PY
+          curl -sSL -D /tmp/h 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=-85.6198,45.0225,-85.6131,45.0267&bboxSR=4326&imageSR=4326&size=420,292&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&f=image' -o /tmp/g
+          file /tmp/g; grep -iE 'access-control|HTTP/' /tmp/h
