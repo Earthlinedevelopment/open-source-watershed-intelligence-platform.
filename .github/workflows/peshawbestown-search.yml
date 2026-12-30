@@ -1,0 +1,51 @@
+name: peshawbestown-search
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/peshawbestown-search.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          test "$(git rev-parse HEAD)" = df22f97ebbba036918a6a1cb013ccaadb836ee8a
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const file of ['index.html','v2/index.html']){
+            let s=fs.readFileSync(file,'utf8');
+            for(const [a,b] of [["  const PRESETS={","  // Community centre in Leelanau County. The 70 km frame is a screening window.\n  const peshawbestownMI={name:'Peshawbestown',label:'Peshawbestown, Michigan',fullName:'Peshawbestown, Leelanau County, Michigan, USA',sub:'Leelanau County, Michigan, USA',countryCode:'us',placeType:'place',lat:45.02417,lng:-85.60083,planning:true,zoomHint:9,analysisBBox:true,townSpanKm:70,bbox:[-86.04564,44.70976,-85.15602,45.33858]};\n  const PRESETS={\n    'peshawbestown, michigan':peshawbestownMI,"],["    const v=clean(q);\n    const sleepy16291=","    const v=clean(q);\n    if(/^peshawbestown(?:(?:\\s*,\\s*|\\s+)(?:leelanau county(?:\\s*,\\s*|\\s+))?(?:mi|michigan)(?:(?:\\s*,\\s*|\\s+)(?:usa?|united states(?: of america)?))?)?$/i.test(v))return 'Peshawbestown, Michigan';\n    const sleepy16291="],["    if(!focusMode&&!governedCountryExtent16908){","    if(!focusMode&&!governedCountryExtent16908&&!(locked&&pt==='place'&&loc.townSpanKm===70)){"],["    add('Woodstock, Vermont','Woodstock, Vermont — Regional Screening'","    add(peshawbestownMI.label,peshawbestownMI.label,'Leelanau County · Regional watershed');\n    add('Woodstock, Vermont','Woodstock, Vermont — Regional Screening'"],["    function positionMenu16201(){const r=box.getBoundingClientRect(),w=Math.max(320,Math.min(620,window.innerWidth-r.left-18));menu.style.setProperty('left',r.left+'px','important');menu.style.setProperty('top',(r.bottom+8)+'px','important');menu.style.setProperty('width',w+'px','important');}","    function positionMenu16201(){\n      const r=box.getBoundingClientRect(),run=document.getElementById('runBtn')?.getBoundingClientRect();\n      const bottom=run&&run.top>=r.top&&run.left<r.right&&run.right>r.left?Math.max(r.bottom,run.bottom):r.bottom;\n      const above=r.top-16,below=innerHeight-bottom-16,up=above>below&&below<250;\n      const set=(k,v)=>menu.style.setProperty(k,v,'important');\n      set('box-sizing','border-box');set('width',Math.min(Math.max(220,r.width),innerWidth-16)+'px');\n      set('left',Math.max(8,Math.min(r.left,innerWidth-228))+'px');set('right','auto');\n      set('top',up?'auto':bottom+8+'px');set('bottom',up?innerHeight-r.top+8+'px':'auto');\n      set('max-height',Math.max(0,Math.min(340,up?above:below))+'px');\n    }\n    const reposition=()=>{if(menu.classList.contains('open'))positionMenu16201()};\n    menu.positionForSearch=positionMenu16201;\n    document.addEventListener('scroll',reposition,true);"],["input.addEventListener('keydown',e=>{if(e.key==='Enter')action(e);});","input.addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='Enter')menu.classList.remove('open');if(e.key==='Enter')action(e);});"],["    if(/^peshawbestown","    if(/^peshawbestown(?: city)?"],["  function positionSuggestions16233(){const input=document.getElementById('searchInput'),menu=document.getElementById('earthlineSearchSuggestions15970');if(!input||!menu)return;const r=input.closest('.searchbox')?.getBoundingClientRect()||input.getBoundingClientRect();menu.style.left=Math.round(r.left)+'px';menu.style.top=Math.round(r.bottom+7)+'px';menu.style.width=Math.round(r.width)+'px'}","  function positionSuggestions16233(){document.getElementById('earthlineSearchSuggestions15970')?.positionForSearch?.()}"]]){if(s.split(a).length!==2)throw Error(file+' '+a);s=s.replace(a,()=>b)}
+            for(const m of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())new vm.Script(m[1]);
+            fs.writeFileSync(file,s)
+          }
+          JS
+          git diff --check
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1370,height:750}});
+          page.on('pageerror',e=>console.log('RESULT error',e.message.slice(0,135)));
+          await page.route('https://earthlinedevelopment.org/?mi=*',route=>route.fulfill({path:'index.html',contentType:'text/html'}));
+          await page.goto('https://earthlinedevelopment.org/?mi='+Date.now(),{waitUntil:'domcontentloaded'});
+          for(const q of ['peshawbestown, michigan','Peshawbestown, MI']){
+            const prev=await page.evaluate(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.runToken);
+            await page.locator('#searchInput').fill(q);
+            await page.waitForTimeout(350);
+            console.log('RESULT clickable',await page.evaluate(()=>{const b=document.querySelector('#runBtn'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}));
+            await page.locator('#runBtn').click();
+            await page.waitForFunction(p=>{const d=window.EARTHLINE_DISPLAYED_RUN_16151;return d?.runToken!==p&&d?.contextComplete||window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970},prev,{timeout:44000}).catch(()=>{});
+            await page.waitForTimeout(1800);
+            const r=await page.evaluate(()=>{const d=window.EARTHLINE_DISPLAYED_RUN_16151,m=earthlineMap;return {q:d?.query,tier:d?.tier,done:d?.contextComplete,name:M.loc?.name,lat:M.loc?.lat,lng:M.loc?.lng,c:m.getCenter(),z:m.getZoom(),status:document.querySelector('#earthlineVermontStatus16147')?.innerText?.slice(0,150),error:window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970?.error,layers:m.getStyle().layers.filter(l=>/el-live.*(aqui|swale|flow|contour)/.test(l.id)).map(l=>[l.id,m.queryRenderedFeatures({layers:[l.id]}).length]).filter(a=>a[1])}});
+            console.log('RESULT',q,JSON.stringify(r));
+            const img=(await page.screenshot({type:'jpeg',quality:60})).toString('base64');
+            for(let i=0;i<img.length;i+=6000)console.log('IMG'+q,img.slice(i,i+6000));
+            if(!r.done||r.tier!=='regional'||Math.abs(r.c.lat-45.02417)>.03||Math.abs(r.c.lng+85.60083)>.03)process.exitCode=1;
+          }
+          await browser.close();
+          JS
+          node test.mjs
