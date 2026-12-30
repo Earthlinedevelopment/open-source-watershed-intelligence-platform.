@@ -1,0 +1,122 @@
+name: us-combined-groundwater-files
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/us-combined-groundwater-files.yml]
+permissions: {contents: read}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          test "$(git rev-parse HEAD)" = 760d60bc43536582aeb259c4d006f5763d212af2
+          pip install -q 'shapely>=2,<3' requests
+          python -u - <<'PY'
+          import requests,os,json,concurrent.futures,time
+          from shapely.geometry import shape,mapping,box
+          from shapely import make_valid,union_all,set_precision
+          states=["Alabama","Alaska","Arizona","Arkansas","California","Colorado","Connecticut","Delaware","Florida","Georgia","Hawaii","Idaho","Illinois","Indiana","Iowa","Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan","Minnesota","Mississippi","Missouri","Montana","Nebraska","Nevada","New Hampshire","New Jersey","New Mexico","New York","North Carolina","North Dakota","Ohio","Oklahoma","Oregon","Pennsylvania","Rhode Island","South Carolina","South Dakota","Tennessee","Texas","Utah","Vermont","Virginia","Washington","West Virginia","Wisconsin","Wyoming"]
+          def data(url,**p):
+              for i in range(3):
+                  try:
+                      r=requests.get(url,params=p,timeout=35)
+                      r.raise_for_status()
+                      v=r.json()
+                      if 'error' in v or v.get('exceededTransferLimit'):raise ValueError(str(v.get('error','transfer limit')))
+                      return v
+                  except Exception:
+                      if i==2:raise
+                      time.sleep(1+i)
+          def polygons(g):
+              if g.is_empty:return []
+              if g.geom_type=='Polygon':return [g]
+              return [a for part in getattr(g,'geoms',[]) for a in polygons(part)]
+          def fix(g):
+              return union_all(polygons(g if g.is_valid else make_valid(g)))
+          def build(state):
+              tiger='https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/0/query'
+              row=data(tiger,where="NAME='"+state+"'",outFields="NAME,STUSAB,GEOID,INTPTLAT,INTPTLON",returnGeometry="true",outSR=4326,maxAllowableOffset='0.0025',geometryPrecision=5,f='geojson')['features'][0]
+              assert row['properties']['NAME']==state
+              code=row['properties']['STUSAB']
+              boundary=fix(shape(row['geometry']))
+              b=boundary.bounds
+              source='USGS Principal Aquifers of the United States'
+              base='https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/USA_Aquifers_Feature_Layer_view/FeatureServer/0/query'
+              fields='AQ_NAME,ROCK_TYPE,ROCK_NAME'
+              if code=='RI':
+                  source='Rhode Island DEM / RIGIS Groundwater Reservoirs'
+                  base='https://services2.arcgis.com/S8zZg9pg23JUEexQ/arcgis/rest/services/HYDRO_GroundwaterReservois/FeatureServer/0/query'
+                  fields='Name,Resvoir,GWclass'
+              span=max(b[2]-b[0],b[3]-b[1])
+              offset=.00015 if code=='RI' else (.01 if span>5 else .004 if span>2 else .001)
+              j=data(base,where='1=1',geometry=','.join(map(str,b)),geometryType='esriGeometryEnvelope',inSR=4326,spatialRel='esriSpatialRelIntersects',outFields=fields,returnGeometry='true',outSR=4326,maxAllowableOffset=offset,geometryPrecision=5,resultRecordCount=2000,f='geojson')
+              features=[]
+              for f in j.get('features',[]):
+                  p=f.get('properties') or {}
+                  name=(p.get('AQ_NAME') or '').strip()
+                  if code=='RI':name='Groundwater reservoir · '+str(p.get('Name') or p.get('Resvoir') or 'RIDEM')
+                  if not f.get('geometry') or name.lower() in ('','other rock','other rocks'):continue
+                  g=shape(f['geometry'])
+                  if not boundary.intersects(g):continue
+                  piece=fix(fix(g).intersection(boundary))
+                  if piece.is_empty or piece.area<=1e-10:continue
+                  assert piece.difference(boundary).area<1e-8
+                  features.append(dict(type='Feature',geometry=mapping(piece),properties=dict(name=name,source=source,boundary_class='State-clipped regional groundwater context. Not a parcel boundary.')))
+              output=dict(type='FeatureCollection',state=state,source=source,origin=base,boundary=tiger,features=features)
+              print('GEO',state,len(features),len(json.dumps(output)),flush=True)
+              if features:
+                  with open('state-water/'+code+'.geojson','w') as fp:json.dump(output,fp,separators=(',',':'),allow_nan=False)
+          os.makedirs('state-water',exist_ok=True)
+          def check(s):
+              try:build(s)
+              except Exception as e:print('FAIL',s,str(e)[:185],flush=True)
+          with concurrent.futures.ThreadPoolExecutor(4) as pool:list(pool.map(check,[s for s in states if s not in ['Alaska','Vermont','New Hampshire']]))
+          PY
+          test -s state-water/DE.geojson && test -s state-water/RI.geojson && test -s state-water/HI.geojson
+          pip install -q 'shapely>=2,<3' requests
+          python -u - <<'PY'
+          import requests,json,time,math,os
+          url='https://arcgis.dnr.alaska.gov/arcgis/rest/services/OpenData/NaturalResource_WELTS/MapServer/0/query'
+          def read(**query):
+              for i in range(4):
+                  try:
+                      r=requests.get(url,params=dict(f='json',where='1=1',**query),timeout=30)
+                      r.raise_for_status()
+                      j=r.json()
+                      if j.get('error'):raise ValueError(j['error'])
+                      return j
+                  except Exception:
+                      if i==3:raise
+                      time.sleep(i+1)
+          count=read(returnCountOnly='true')['count']
+          ids=set()
+          groups={}
+          for k in range(0,count,2000):
+              page=read(outFields='OBJECTID',returnGeometry='true',outSR=4326,orderByFields='OBJECTID',resultOffset=k,resultRecordCount=2000)
+              for f in page['features']:
+                  key=f['attributes']['OBJECTID']
+                  assert key not in ids
+                  ids.add(key)
+                  g=f.get('geometry') or {}
+                  x,y=g.get('x'),g.get('y')
+                  if x is None or y is None or not (51<=y<=72 and (-180<=x<=-129 or 170<=x<=180)):continue
+                  groups.setdefault((math.floor(x*4),math.floor(y*4)),[]).append((x,y))
+          assert len(ids)==count and len(groups)>10
+          features=[]
+          for cell,points in groups.items():
+              n=len(points)
+              coords=[round(sum(c)/n,3) for c in zip(*points)]
+              features.append(dict(type='Feature',geometry=dict(type='Point',coordinates=coords),properties=dict(count=n,name=str(n)+' well log'+('s' if n!=1 else '')+' · ¼° cell')))
+          print('LOGS',count,len(features),sum(len(x) for x in groups.values()))
+          os.makedirs('state-water',exist_ok=True)
+          with open('state-water/AK.geojson','w') as fp:json.dump(dict(type='FeatureCollection',state='Alaska',source='Alaska DNR WELTS · well logs grouped by quarter-degree cell',origin=url,features=features),fp,separators=(',',':'))
+          PY
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add state-water
+          git commit -m 'Prepare Census-clipped USGS principal and RIDEM reservoir context with source metadata'
+          git push origin HEAD:repair/us-water-validation-1230
