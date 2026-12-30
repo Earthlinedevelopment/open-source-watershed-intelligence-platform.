@@ -1,0 +1,26 @@
+name: alaska-water-sources
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/alaska-water-sources.yml]
+permissions: {contents: read}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python -u - <<'PY'
+          import requests,concurrent.futures
+          def run(k):
+              try:
+                  if k.startswith('http'):
+                      j=requests.get(k,params={'f':'json'},timeout=12).json()
+                      print('DATA',k,j.get('extent'),j.get('description','')[:300],[f['name'] for f in j.get('fields',[])][:15])
+                  else:
+                      r=requests.get('https://ggis.un-igrac.org/geoserver/ows',params=dict(service='WFS',version='2.0.0',request='GetFeature',typeNames='geonode:sourcedatafig2',outputFormat='application/json',srsName='EPSG:4326',bbox=k+',EPSG:4326'),timeout=25)
+                      print('DATA',k,r.status_code,len(r.content),r.text[:230])
+                      j=r.json()
+                      print('DATA',k,len(j['features']),str(j['features'][0]['properties'])[:400])
+              except Exception as e:print('DATA',str(e)[:165])
+          with concurrent.futures.ThreadPoolExecutor(6) as pool:list(pool.map(run,['-168,54,-130,71','54,-168,71,-130','https://services1.arcgis.com/sQOueNHZBxRJjRN3/arcgis/rest/services/Water_Bearing_Formation_Top_Outcrop/FeatureServer/0','https://arcgis.dnr.alaska.gov/arcgis/rest/services/OpenData/NaturalResource_WELTS/MapServer/0','https://services1.arcgis.com/KNdRU5cN6ENqCTjk/arcgis/rest/services/Aquifers_WHYMAP_RG/FeatureServer/0']))
+          PY
