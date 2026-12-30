@@ -174,12 +174,12 @@
     const evidenceLabel=!coverageKnown
       ?'Coverage not yet processed for this area'
       :verified&&candidates
-        ?verified+' verified · '+candidates+' candidate display points'
+        ?verified+' verified · '+candidates+' candidates · Age unknown'
         :verified
           ?verified+' verified'
           :candidates
-            ?candidates+' candidate display points'
-            :'No Elder Tree display points fall inside this area in the current thinned map subset';
+            ?candidates+' candidates · Age unknown'
+    :'No supported candidates in available data';
     return {
       total:features.length,verified,lidar,modeled,legacyCandidate,current,future,outsidePrior,candidates,
       meanConfidence:confN?Math.round(confSum/confN):null,
@@ -201,7 +201,10 @@
       if(boundary.length>=3)return state.all.filter(f=>inPolygonLngLat(f?.geometry?.coordinates,boundary));
       if(center)return state.all.filter(f=>Array.isArray(f?.geometry?.coordinates)&&hav(center,f.geometry.coordinates)<=350);
     }
-    return b?state.all.filter(f=>inBounds(f,b)):[];
+    const area=typeof M!=='undefined'?M.loc?.bbox:null;
+    const frame=Array.isArray(area)&&area.length===4?area:b;
+    return frame?state.all.filter(f=>inBounds(f,frame)&&(!b||inBounds(f,b))&&
+      (isVerified(f.properties)||isLidar(f.properties)||elderCohort(f.properties)==='CURRENT_ELDER_CANDIDATE')):[];
   }
   /* M129: round brown trunk ring and green canopy, sourced points only.
      Marker geometry and colors affect presentation, never Elder evidence counts. */
@@ -245,8 +248,8 @@
   function openElderPopup20261130(f,m){
     const p=f.properties||{},coords=f.geometry?.coordinates||[],verified=isVerified(p),conf=elderConfidence(p);
     if(!Array.isArray(coords)||coords.length<2||!coords.slice(0,2).every(Number.isFinite))return false;
-    const title=verified?'VERIFIED ELDER TREE':classify(p);
-    const confidence=verified?'Verified evidence':(conf==null?'Confidence unavailable':'Confidence '+conf+'%');
+    const title=verified?'VERIFIED ELDER TREE':'POSSIBLE MATURE TREE';
+    const confidence=verified?'Verified evidence':'Age unknown · Verify on site';
     const h=p.height_m==null?NaN:Number(p.height_m);
     try{
       earthlineElderVisiblePopup20261130?.remove?.();
@@ -258,7 +261,7 @@
       card.innerHTML='<button type="button" aria-label="Close Elder Tree information" style="position:absolute;right:5px;top:3px;border:0;background:transparent;color:#38505a;font:700 19px/22px system-ui;cursor:pointer;padding:1px 4px">×</button>'+
         '<div style="font:700 11px/1.3 &quot;Noto Sans&quot;,system-ui;color:#183640">'+esc(title)+'</div>'+
         '<div title="Local structural-evidence confidence, not tree age" style="margin-top:5px;font:700 11px/1.3 &quot;Noto Sans&quot;,system-ui;color:#2d7548">'+esc(confidence)+'</div>'+
-        (Number.isFinite(h)?'<div style="margin-top:4px;font:500 10.5px/1.3 &quot;Noto Sans&quot;,system-ui">Canopy: '+esc(h.toFixed(1))+' m</div>':'');
+        (Number.isFinite(h)?'<div style="margin-top:4px;font:500 10.5px/1.3 &quot;Noto Sans&quot;,system-ui">Estimated canopy height: '+esc(h.toFixed(1))+' m</div>':'');
       document.body.appendChild(card);
       const position=()=>{
         if(!card.isConnected)return;
@@ -395,9 +398,9 @@
   function gaugeLine(summary){
     const wrap=document.querySelector('.earthline-recharge-gauge-wrap-16488');if(!wrap)return false;
     let el=document.getElementById('earthlineElderTreesGauge17097');
-    if(!el){el=document.createElement('div');el.id='earthlineElderTreesGauge17097';el.style.cssText='margin-top:3px;color:#2f5b3c;font:900 10.5px/1.25 "Noto Sans",system-ui,sans-serif;text-align:center;letter-spacing:.1px';wrap.appendChild(el)}
+    if(!el){el=document.createElement('div');el.id='earthlineElderTreesGauge17097';el.style.cssText='margin-top:3px;color:#a5cfb3;font:900 10.5px/1.25 "Noto Sans",system-ui,sans-serif;text-align:center;letter-spacing:.1px';wrap.appendChild(el)}
     const pending=window.EARTHLINE_ELDER_TREE_LAST_17097?.state==='property-pending';
-    el.textContent=pending?'Elder Trees: Finding trees…':'Elder Trees: '+summary.evidenceLabel+(summary.coverageKnown&&summary.partial?' · current Earthline coverage':'');
+    el.textContent=pending?'Elder Trees: Checking canopy…':'Elder Trees: '+summary.evidenceLabel;
     return true;
   }
   function propertyCard(summary){
@@ -417,9 +420,9 @@
       rain?.insertAdjacentElement('afterend',el);
     }
     el.innerHTML='<b style="color:#254d31">ELDER TREE EVIDENCE</b><br>'+esc(summary.evidenceLabel)+
-      (summary.meanConfidence!=null?'<br>Mean candidate confidence: <b>'+esc(summary.meanConfidence)+'%</b>':'')+
-      '<br><span style="color:#68756b">Displayed candidate counts are the approved thinned map subset; the high-recall structural pool remains the evidence-count owner. Elder Tree Confidence is a local structural-evidence percentile, not probability of age. Elder Trees have zero weight in Recharge Potential.</span>'+
-      (summary.sources?.length?'<br><span style="color:#68756b">Source: '+summary.sources.map(esc).join(' · ')+'</span>':'')+
+
+    '<br>Canopy structure can suggest a mature tree. Field verification is needed to establish age.'+
+
       (summary.coverageKnown&&summary.partial?'<br><span style="color:#7c6240">Counts reflect current Earthline Elder Tree coverage, not a complete natural-population census.</span>':'')+
       (!summary.coverageKnown?'<br><span style="color:#7c6240">No Elder Tree count is reported because this area has not yet been processed into the current Elder V2 evidence coverage.</span>':'');
     return true;
@@ -434,8 +437,8 @@
       if(meta)meta.insertAdjacentElement('afterend',el);else page.appendChild(el);
     }
     el.innerHTML='<b>Elder Tree evidence</b><br>'+esc(summary.evidenceLabel)+
-      (summary.meanConfidence!=null?' · mean candidate confidence '+esc(summary.meanConfidence)+'%':'')+
-      '<br><span style="font-size:10.5px">Displayed candidate counts are the approved thinned map subset; the high-recall structural pool remains the evidence-count owner. Elder Tree Confidence is a local structural-evidence percentile, not probability of age or ancient/veteran status.</span>'+
+
+    '<br>Canopy structure can suggest a mature tree. Field verification is needed to establish age.'+
       (summary.sources?.length?'<br><span style="font-size:10.5px">Source: '+summary.sources.map(esc).join(' · ')+'</span>':'')+
       (summary.partial?'<br><span style="font-size:10.5px">Current Earthline coverage is partial; this is not a complete tree census.</span>':'');
     return true;
@@ -467,7 +470,7 @@
     const nearby=feature?corridorNearby(feature):[],summary=summarize(nearby);
     const confs=nearby.map(f=>elderConfidence(f.properties||{})).filter(v=>v!=null),high=confs.length?Math.max(...confs):null;
     el.innerHTML='<b>Elder Tree display points within 100 m of this corridor.</b> '+esc(summary.evidenceLabel)+
-      (high!=null?' · highest Elder Tree Confidence '+esc(high)+'%':'')+
+
       (summary.partial?' · current Earthline coverage':'')+'.';
     return true;
   }
@@ -625,6 +628,24 @@
     });
     return true;
   }
+    function screenParcelTrees(features,b){
+    const md=typeof M!=='undefined'?M:null,grid=md?.propertyGroundScreen;
+    const x0=(b[0]+b[2])/2,y0=(b[1]+b[3])/2;
+    if(!grid?.woodland||Math.abs(grid.lng-x0)>1e-6||Math.abs(grid.lat-y0)>1e-6||
+       Math.abs(md.centerLng-x0)>1e-6||Math.abs(md.centerLat-y0)>1e-6||!md.vectorNoBuildMask)return null;
+    return withoutFutureElders(features).filter(f=>{
+      if(!inBounds(f,b))return false;
+      const p=f.properties||{},coords=f.geometry.coordinates;
+      const [x,y]=earthlineLngLatToGrid(...coords).map(Math.round);
+      if(x<0||x>=GW||y<0||y>=GH)return false;
+      const k=idx(x,y);
+      if(!md.inP?.[k])return false;
+      if(isVerified(p))return true;
+      if(!isLidar(p)&&elderCohort(p)!=='CURRENT_ELDER_CANDIDATE')return false;
+      if(md.vectorNoBuildMask[k]||md.pond?.[k]||md.noBuildSourceMasks15843?.imperviousCore?.[k])return false;
+      return isLidar(p)||grid.woodland[k]===1;
+    });
+  }
   async function startProperty17166(){
     ++regionalRefreshEpochM94; /* Invalidate any older asynchronous Regional refresh. */
     let runIdentity='';
@@ -652,7 +673,16 @@
         return null;
       }
       if(!dynamic||elderTierM94()!=='property'||propertyRunIdentity17166(propertyBounds17166())!==runIdentity)return null;
-      state.active=withoutFutureElders(dynamic.features);
+    const screened=screenParcelTrees(dynamic.features,b);
+    if(!screened){
+      state.active=[];state.lastSummary=summarize([],{known:false});
+      publishMap([]);
+      window.EARTHLINE_ELDER_TREE_LAST_17097={state:'screen-pending',propertyRunIdentity:runIdentity,featureCount:0};
+      const el=document.getElementById('earthlineElderTreesGauge17097');
+      if(el)el.textContent='Elder Trees: Awaiting parcel evidence';
+      return null;
+    }
+    state.active=screened;
       const coverage={known:true,datasetIds:['dynamic-property-17130'],complete:false,dynamic:true,candidatePoolCount:Number(dynamic?.earthline?.candidate_pool_count||0)};
       state.lastSummary=summarize(state.active,coverage);
       const mapPublished=publishMap(state.active);
@@ -681,11 +711,11 @@
     const epoch=++regionalRefreshEpochM94;
     try{
       const pending17166=window.EARTHLINE_ELDER_TREE_LAST_17097||null;
-      if(pending17166?.state==='property-pending'&&state.dynamic.promise)return pending17166.summary||null;
+    if(pending17166?.propertyRunIdentity){state.active=[];publishMap([]);earthlineElderVisiblePopup20261130?.remove?.();}
       await load();
       if(epoch!==regionalRefreshEpochM94||elderTierM94()==='property')return null;
       const pendingAfterLoad17166=window.EARTHLINE_ELDER_TREE_LAST_17097||null;
-      if(pendingAfterLoad17166?.state==='property-pending'&&state.dynamic.promise)return pendingAfterLoad17166.summary||null;
+
       let coverage=activeCoverage(); /* EARTHLINE_ELDER_PROPERTY_PENDING_REFRESH_GUARD_17203 */
       const dynamic=await dynamicPropertyEvidence(false);
       if(epoch!==regionalRefreshEpochM94||elderTierM94()==='property')return null;
@@ -700,14 +730,14 @@
         window.EARTHLINE_ELDER_TREE_LAST_17097={state:'publication-pending',propertyRunIdentity:'',featureCount:state.active.length,mapPublished:false,at:new Date().toISOString()};
         return null;
       }
-      refreshSurfaces();
+
       window.EARTHLINE_ELDER_TREE_LAST_17097={
         state:'committed',mapPublished:true,propertyRunIdentity:'',
         summary:state.lastSummary,featureCount:state.active.length,
         dynamicCandidatePoolCount:Number(dynamic?.earthline?.candidate_pool_count||0),
         dynamicError:state.dynamic.error||null,workerTimings:dynamic?.earthline?.worker_timings_ms||null,at:new Date().toISOString()
       };
-      return state.lastSummary;
+    refreshSurfaces();return state.lastSummary;
     }catch(err){
       if(epoch!==regionalRefreshEpochM94||elderTierM94()==='property')return null;
       window.EARTHLINE_ELDER_TREE_LAST_17097={state:'failed',error:String(err&&err.message||err),at:new Date().toISOString()};
@@ -741,7 +771,8 @@
     if(!state.loaded||!Array.isArray(state.all))return false;
     const datasets=(state.manifest?.datasets||[]).filter(d=>datasetCoversBounds(d,b));
     const coverage={known:datasets.length>0,datasetIds:datasets.map(d=>d.id||d.path||''),complete:false};
-    const features=withoutFutureElders(state.all.filter(f=>inBounds(f,b)));
+    earthlineElderVisiblePopup20261130?.remove?.();
+    const features=[]; // Never publish unchecked candidates while a new parcel loads.
     state.active=features;state.lastSummary=summarize(features,coverage);
     const mapPublished=publishMap(features);
     if(!mapPublished)deferMapRetryM94(identity);

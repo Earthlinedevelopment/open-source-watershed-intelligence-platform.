@@ -10367,6 +10367,7 @@ function earthlineBuildNoBuildMask(){
     if(tree){vectorSeed15843[i]=1;hardSeed[i]=1;wooded++}
   }
   M.propertyGroundScreen={woodFeatures,wooded,steep,lat:M.centerLat,lng:M.centerLng};
+  Object.defineProperty(M.propertyGroundScreen,"woodland",{value:Uint8Array.from({length:N},(_,k)=>woodland[k*4+3]>=128?1:0)});
   // Frozen prescription inputs. The additional source masks are observational copies only.
   for(let i=0;i<N;i++){
     if(!M.inP[i])continue;
@@ -38988,4 +38989,4 @@ html[data-earthline-corridor-scale-mxxx="detail"] #earthlineRegionalVectorOverla
 </style>
 
 <!-- MANTRA3: load the Elder Trees engine (absent from the October build); same tag as November 2d858d5 -->
-<script defer src="earthline-elder-restored-17097.js?v=regis-order1"></script>
+<script defer src="earthline-elder-restored-17097.js?v=parcel-screen2"></script>
