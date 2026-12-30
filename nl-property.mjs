@@ -96,7 +96,7 @@ export function contours(mp,grid){
     }
   }
   const id='nl-dtm-contours',label=id+'-text',fc={type:'FeatureCollection',features};
-  if(mp.getSource(id))mp.getSource(id).setData(fc);else mp.addSource(id,{type:'geojson',data:fc,tolerance:0.15,attribution:'Derived contours · PDOK / Rijkswaterstaat AHN DTM where available, otherwise Mapbox Terrain-RGB'});
+  if(mp.getSource(id))mp.getSource(id).setData(fc);else mp.addSource(id,{type:'geojson',data:fc,tolerance:0.15,attribution:'Derived contours · PDOK AHN (NL) where available, otherwise Mapbox Terrain-RGB'});
   if(!mp.getLayer(id))mp.addLayer({id,type:'line',source:id,paint:{'line-color':'#f1ede2','line-width':1.15,'line-opacity':0.7}},mp.getStyle().layers.find(l=>l.type==='symbol')?.id);
   if(!mp.getLayer(label))mp.addLayer({id:label,source:id,type:'symbol',layout:{'symbol-placement':'line','symbol-spacing':280,'text-field':['get','label'],'text-size':12,'text-padding':10},paint:{'text-color':'#fff','text-halo-color':'#142333','text-halo-width':1.7}});
   for(const layer of [id,label])mp.setLayoutProperty(layer,'visibility','visible');
