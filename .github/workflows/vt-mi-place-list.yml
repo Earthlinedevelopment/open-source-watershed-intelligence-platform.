@@ -1,0 +1,26 @@
+name: vt-mi-place-list
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/vt-mi-place-list.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sSL https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/ | grep -Ei "place.*50" | head -3 || true
+          python - <<'PY'
+          import urllib.request,zipfile,io,csv,json,re
+          towns=[]
+          for t in ['place','cousubs']:
+              for st in ['50','26']:
+                  url=f'https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_gaz_{t}_{st}.txt'
+                  rows=list(csv.DictReader(urllib.request.urlopen(url,timeout=18).read().decode('latin1').splitlines(),delimiter='\t'))
+                  print('RESULT',len(rows),list(rows[0]))
+                  for r in rows:
+                      r={k.strip():v.strip() for k,v in r.items()}
+                      if re.search(r'Albans|Peshawbestown|Essex Junction|Rutland city',r['NAME']):print('RESULT',r['NAME'],r['INTPTLAT'],r['INTPTLONG'])
+                      towns.append([r['USPS'],r['NAME'],float(r['INTPTLAT']),float(r['INTPTLONG'])])
+          open('vt-mi-towns.json','w').write(json.dumps(towns,separators=(',',':'))+'\n')
+          PY
