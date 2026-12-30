@@ -1,0 +1,45 @@
+name: peshawbestown-phone-release
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/peshawbestown-phone-release.yml]
+permissions: {contents: read}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          test "$(git rev-parse HEAD)" = a2942e808f6e539322ebcc175a97a76bff30f717
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          for(const file of ['index.html','v2/index.html']){
+            let s=fs.readFileSync(file,'utf8');
+            const marker='  function setPanel16188(open){';
+            if(s.split(marker).length!==2)throw Error(file);
+            s=s.replace(marker,`  // A region publishes twice. Respect a manual reopen between those events.
+            let phoneRegionalToken='';
+            document.addEventListener('earthline:analysis-complete',()=>{
+              const d=window.EARTHLINE_DISPLAYED_RUN_16151;
+              if(!d?.runToken||d.tier!=='regional'||d.runToken===phoneRegionalToken)return;
+              phoneRegionalToken=d.runToken;
+              if(innerWidth<=760&&document.documentElement.classList.contains('earthline-panel-open-16188')){
+                document.getElementById('searchInput')?.blur();
+                document.getElementById('earthlineSearchSuggestions15970')?.classList.remove('open');
+                setPanel16188(false);
+              }
+            });
+          `+marker);
+            for(const m of s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())new vm.Script(m[1]);
+            fs.writeFileSync(file,s);
+          }
+          JS
+          git diff --check
+          git config user.name 'Earthline CI'
+          git config user.email 'actions@users.noreply.github.com'
+          git add index.html v2/index.html
+          git commit -m 'Reveal phone map when a regional search first publishes'
+          git push origin HEAD:pages-live
