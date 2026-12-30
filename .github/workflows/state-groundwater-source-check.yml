@@ -1,0 +1,23 @@
+name: state-groundwater-source-check
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/state-groundwater-source-check.yml]
+permissions: {contents: read}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python - <<'PY'
+          import requests
+          base="https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/USA_Aquifers_Feature_Layer_view/FeatureServer/0"
+          j=requests.get(base,params=dict(f="json")).json()
+          print("DATA",j.get('extent'),j.get('copyrightText'),j.get('description','')[:350])
+          for b in ['-168,53,-131,71','-161,18,-154,23','-76,38,-74,40','-72,41,-71,42']:
+              a=requests.get(base+'/query',params=dict(f='geojson',where='1=1',geometry=b,geometryType='esriGeometryEnvelope',spatialRel='esriSpatialRelIntersects',inSR=4326,outSR=4326,outFields='AQ_NAME,ROCK_TYPE,ROCK_NAME',returnGeometry='true',maxAllowableOffset=.002,geometryPrecision=5)).json()
+              print('DATA',b,len(a.get('features',[])),set(x['properties']['AQ_NAME'] for x in a.get('features',[])))
+          for q in ['Hawaii aquifer systems','Alaska principal aquifers']:
+              j=requests.get('https://www.arcgis.com/sharing/rest/search',params=dict(q=q+' type:"Feature Service"',f='json',num=20)).json()
+              for a in j.get('results',[])[:8]:print('DATA',a['title'],a['owner'],a.get('url'))
+          PY
