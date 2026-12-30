@@ -1,0 +1,17 @@
+name: us-northern-aquifer-check
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/us-northern-aquifer-check.yml]
+permissions: {contents: read}
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python - <<'PY'
+          import requests
+          for q in ['owner:SOA-DNR WELTS','title:"Alaska" aquifer groundwater geology type:"Feature Service"','Rhode Island groundwater aquifers RIGIS type:"Feature Service"','"Alaska" aquifer groundwater Alaska USGS']:
+              j=requests.get('https://www.arcgis.com/sharing/rest/search',params=dict(q=q,f='json',num=20)).json()
+              for a in j.get('results',[])[:6]:print('DATA',a['title'],a['owner'],a.get('url'))
+          PY
