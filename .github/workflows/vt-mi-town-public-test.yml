@@ -1,0 +1,50 @@
+name: vt-mi-town-public-test
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/vt-mi-town-public-test.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [main,v2]
+    env:
+      TARGET: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          for i in {1..60}; do
+            curl -fsSL "https://earthlinedevelopment.org/$([ "$TARGET" = v2 ] && echo v2/ || true)?p=$RANDOM" -o /tmp/p || true
+            if grep -Fq "censusPlaceVTMI" /tmp/p; then break; fi
+            sleep 5
+          done
+          grep -Fq "censusPlaceVTMI" /tmp/p
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1520,height:820}});
+          page.on('pageerror',e=>console.log('RESULT error',e.message.slice(0,135)));
+          await page.goto('https://earthlinedevelopment.org/'+(process.env.TARGET==='v2'?'v2/':'')+'?mi='+Date.now(),{waitUntil:'domcontentloaded'});
+          const results=await page.evaluate(()=>['st. albans, vermont','Saint Albans, VT','St Albans town VT','Essex Junction, VT','Rutland, Vermont','Peshawbestown, Michigan','Detroit, MI','61 Sleepy Hollow Rd, Essex, Vermont, USA','unknown, vermont'].map(q=>{const hooks=window.__EARTHLINE_REGIONAL_TEST_HOOKS_16147,loc=hooks.resolvePreset(hooks.normalizeSearchAlias(q));return [q,loc?.lat,loc?.lng,findLoc(q)?.name]}));
+          console.log('RESULT places',JSON.stringify(results));
+          if(results.some((r,i)=>i===7?!r[3]:r[3]||i<7&&!r[1]))throw Error('resolution');
+          for(const [q,y,x] of [['61 Sleepy Hollow Rd, Essex, Vermont, USA',44.513845,-73.012909],['st. albans, vermont',44.811538,-73.084462],['Essex Junction, Vermont',44.490288,-73.114121],['Peshawbestown, Michigan',45.02417,-85.60083],['Saint Albans, VT',44.811538,-73.084462]]){
+            await page.locator('#searchInput').fill(q);
+            await page.locator('#runBtn').click();
+            const tier=q.startsWith('61')?'property':'regional';
+            await page.waitForFunction(({x,y,tier})=>Math.abs(earthlineMap.getCenter().lat-y)<.01&&Math.abs(earthlineMap.getCenter().lng-x)<.01&&window.EARTHLINE_DISPLAYED_RUN_16151?.tier===tier&&window.EARTHLINE_DISPLAYED_RUN_16151?.contextComplete,{x,y,tier},{timeout:40000}).catch(()=>{});
+            await page.waitForTimeout(2500);
+            const r=await page.evaluate(()=>[earthlineMap.getCenter(),M.loc?.name,window.EARTHLINE_DISPLAYED_RUN_16151?.tier,document.querySelector('#earthlineVermontStatus16147')?.innerText?.slice(0,145)]);
+            console.log('RESULT search',q,JSON.stringify(r));
+            if(r[2]!==tier||Math.abs(r[0].lat-y)>.01||Math.abs(r[0].lng-x)>.01)process.exitCode=1;
+          }
+          await browser.close();
+          JS
+          node test.mjs
