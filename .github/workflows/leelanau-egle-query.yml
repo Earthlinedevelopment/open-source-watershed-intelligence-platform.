@@ -1,0 +1,24 @@
+name: leelanau-egle-query
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/leelanau-egle-query.yml]
+permissions: {contents: read}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python - <<'PY'
+          import requests
+          for base in ['https://gisagoegle.state.mi.us/arcgis/rest/services/EGLE/DwOpenData/MapServer/3','https://gisagocss.state.mi.us/arcgis/rest/services/OpenData/public_health/MapServer/5']:
+              try:
+                  r=requests.get(base+'?f=json',timeout=12)
+                  print('RESULT',base,r.status_code)
+                  print('RESULT',r.json().get('name'),[f['name'] for f in r.json()['fields']][:90])
+                  res=requests.get(base+'/query',params=dict(f='json',geometry='-85.6292,45.0156,-85.6037,45.0336',geometryType='esriGeometryEnvelope',inSR='4326',outSR='4326',returnGeometry='true',outFields='*',spatialRel='esriSpatialRelIntersects'),headers={'Origin':'https://earthlinedevelopment.org'},timeout=15)
+                  d=res.json()
+                  print('RESULT',res.status_code,res.headers.get('access-control-allow-origin'),len(d.get('features',[])),d.get('error'))
+                  print('RESULT',[{k:v for k,v in f['attributes'].items() if any(s in k.upper() for s in ('AQ','DEPTH','WELL_TYPE','STATUS','ROCK'))} for f in d.get('features',[])[:4]])
+              except Exception as e:print('RESULT',str(e))
+          PY
