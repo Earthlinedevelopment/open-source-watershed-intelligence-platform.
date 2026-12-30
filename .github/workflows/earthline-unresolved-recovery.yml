@@ -1,0 +1,48 @@
+name: earthline-unresolved-recovery
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/earthline-unresolved-recovery.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          for i in {1..72}; do
+            curl -fsSL "https://earthlinedevelopment.org/$([ "$SITE" = essex ] && echo v2/ || true)?r=$RANDOM" -o /tmp/p || true
+            if grep -Fq 'earthlineStateAtParcel' /tmp/p; then break; fi
+            sleep 5
+          done
+          grep -Fq 'earthlineStateAtParcel' /tmp/p
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1520,height:820}});
+          page.on('pageerror',e=>console.log('RESULT error',e.message.slice(0,135)));
+          await page.goto('https://earthlinedevelopment.org/'+(process.env.SITE==='essex'?'v2/':'')+'?mi='+Date.now(),{waitUntil:'domcontentloaded'});
+          const query=async q=>{
+            await page.locator('#searchInput').fill(q);
+            await page.locator('#searchInput').press('Escape');
+            await page.locator('#runBtn').click();
+          };
+          await query('St. Albans, Vermont');
+          await page.waitForFunction(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.contextComplete&&Math.abs(earthlineMap.getCenter().lat-44.81154)<.01,null,{timeout:50000});
+          const before=await page.evaluate(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.runToken);
+          await page.route(/geocod|nominatim|searchbox|photon/i,route=>route.abort());
+          await query('Qzxqzzx-Vtzz, Vermont');
+          await page.waitForTimeout(12000);
+          const bad=await page.evaluate(()=>({token:window.EARTHLINE_DISPLAYED_RUN_16151?.runToken,tier:window.EARTHLINE_DISPLAYED_RUN_16151?.tier,notice:document.querySelector('#earthlineVermontStatus16147')?.innerText?.slice(0,190),status:document.documentElement.dataset.earthlineRunState,loc:M.loc?.name}));
+          console.log('RESULT invalid',JSON.stringify(bad));
+          if(bad.tier==='property'||bad.status==='published'&&bad.token!==before)process.exitCode=1;
+          await query('Peshawbestown, Michigan');
+          await page.waitForFunction(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.tier==='regional'&&Math.abs(earthlineMap.getCenter().lat-45.02417)<.01&&Math.abs(earthlineMap.getCenter().lng+85.60083)<.01,null,{timeout:50000});
+          console.log('RESULT recovery',await page.evaluate(()=>M.loc.name));
+          await browser.close();
+          JS
+          node test.mjs
