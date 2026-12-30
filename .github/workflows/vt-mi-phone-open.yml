@@ -1,0 +1,68 @@
+name: vt-mi-phone-open
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/vt-mi-phone-open.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [MI,VT]
+    env:
+      TARGET: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          for i in {1..60}; do
+            curl -fsSL "https://earthlinedevelopment.org/$([ "$TARGET" = v2 ] && echo v2/ || true)?p=$RANDOM" -o /tmp/p || true
+            if grep -Fq "mi-well-evidence" /tmp/p; then break; fi
+            sleep 5
+          done
+          grep -Fq "mi-well-evidence" /tmp/p
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+          page.on('pageerror',e=>console.log('RESULT error',e.message.slice(0,135)));
+          await page.goto('https://earthlinedevelopment.org/'+(process.env.TARGET==='v2'?'v2/':'')+'?mi='+Date.now(),{waitUntil:'domcontentloaded'});
+          const mi=process.env.TARGET==='MI';
+          page.setDefaultTimeout(12000);
+          for(const q of [mi?'Peshawbestown, Michigan':'Burlington, VT']){
+            console.log('RESULT controls',await page.locator('#searchInput').isVisible(),await page.locator('#runBtn').isVisible());
+            if(!await page.evaluate(()=>document.documentElement.classList.contains('earthline-panel-open-16188')))await page.locator('#earthlineRailSearch16188').click();
+            await page.waitForTimeout(450);
+            const prev=await page.evaluate(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.runToken);
+            if(!await page.locator('#searchInput').isVisible())console.log('RESULT buttons',await page.locator('button:visible').evaluateAll(bs=>bs.map(b=>[b.id,b.title]).slice(0,12)));
+            await page.locator('#searchInput').fill(q);
+            await page.locator('#searchInput').press('Escape');
+            await page.locator('#runBtn').click();
+            await page.waitForFunction(p=>{const d=window.EARTHLINE_DISPLAYED_RUN_16151;return d?.runToken!==p&&d?.contextComplete||window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970},prev,{timeout:44000}).catch(()=>{});
+            await page.waitForTimeout(3000);
+            const reg=await page.evaluate(()=>({center:earthlineMap.getCenter(),tier:window.EARTHLINE_DISPLAYED_RUN_16151?.tier,query:document.querySelector('#searchInput').value,status:document.querySelector('#earthlineVermontStatus16147')?.innerText?.slice(0,150),layers:earthlineMap.getStyle().layers.filter(l=>/aquifer|flow|swale|contour/.test(l.id)).map(l=>[l.id,earthlineMap.queryRenderedFeatures({layers:[l.id]}).length]).filter(a=>a[1]).slice(0,15)}));
+            console.log('RESULT regional',q,JSON.stringify(reg));
+            if(reg.tier!=='regional'||Math.abs(reg.center.lat-(mi?45.02417:44.4759))>.15||Math.abs(reg.center.lng+(mi?85.60083:73.2121))>.25)process.exitCode=1;
+            await page.evaluate(center=>earthlineMap.jumpTo({center,zoom:16.37}),mi?[-85.61648,45.02459]:[-73.012909,44.513845]);
+            await page.waitForTimeout(2600);
+            if(!await page.evaluate(()=>document.documentElement.classList.contains('earthline-panel-open-16188')))await page.locator('#earthlineRailSearch16188').click();
+            await page.waitForTimeout(450);
+            await page.locator('#earthlineDeclareProperty16169').click();
+            await page.waitForTimeout(23000);
+            const r=await page.evaluate(()=>{
+              const m=earthlineMap;
+              return {wells:M.miGroundwater,center:m.getCenter(),tier:window.EARTHLINE_DISPLAYED_RUN_16151?.tier,status:document.querySelector('#earthlineVermontStatus16147')?.innerText,screen:M.propertyGroundScreen,elders:document.body.innerText.match(/Elder Trees:.{0,80}/i)?.[0],swales:M.swales?.map(x=>[x.lenM,x.slope]),zones:M.rechZones?.length,raw:M.rawPropertyEngineSwales16176?.length,safe:M.authoritativeSafeSwales15815?.features?.length,dem:M.demSource,levels:M.swaleDiagnostics?.levelGenerator,aq:M.usgsAquiferAudit?.summary,polys:window.EARTHLINE_PROPERTY_INHERITED_AQUIFER_CONTEXT_16373?.polys?.map(x=>x.name)?.slice(0,5),layers:m.getStyle().layers.filter(l=>/aquifer|swale|recharge|mi-well|nl-dtm/.test(l.id)).map(l=>[l.id,l.layout?.visibility,m.queryRenderedFeatures({layers:[l.id]}).length]),source:Object.keys(m.getStyle().sources).filter(x=>/aquifer|swale|recharge|mi-well|nl-dtm/.test(x)).map(x=>[x,m.getSource(x)?._data?.features?.length]),keys:Object.keys(M.swaleDiagnostics||{})}
+            });
+            for(const [key,val] of Object.entries(r))console.log('RESULT',key,JSON.stringify(val)?.slice(0,3000));
+            const img=(await page.screenshot({type:'jpeg',quality:65})).toString('base64');
+            for(let i=0;i<img.length;i+=6000)console.log('IMG'+q,img.slice(i,i+6000));
+            if(!r.safe||r.tier!=='property'||Math.abs(r.center.lng+(mi?85.61648:73.012909))>.0001)process.exitCode=1;
+          }
+          await browser.close();
+          JS
+          node test.mjs
