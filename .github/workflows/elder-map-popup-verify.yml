@@ -1,0 +1,79 @@
+name: elder-map-popup-verify
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/elder-map-popup-verify.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [essex,mi]
+    env:
+      SITE: ${{ matrix.site }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          for i in {1..75}; do
+            curl -fsSL "https://earthlinedevelopment.org/?p=$RANDOM" -o /tmp/p || true
+            if grep -Fq 'parcel-screen2' /tmp/p; then break; fi
+            sleep 5
+          done
+          grep -Fq 'parcel-screen2' /tmp/p
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1520,height:820}});
+          page.on('pageerror',e=>console.log('RESULT error',e.message.slice(0,135)));
+          await page.goto('https://earthlinedevelopment.org/'+(process.env.SITE==='essex'?'v2/':'')+'?mi='+Date.now(),{waitUntil:'domcontentloaded'});
+          for(const q of [process.env.SITE==='mi'?'Peshawbestown, Michigan':'st. albans, vermont']){
+            const prev=await page.evaluate(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.runToken);
+            await page.locator('#searchInput').fill(q);
+            await page.locator('#searchInput').press('Escape');
+            await page.locator('#runBtn').click();
+            await page.waitForFunction(p=>{const d=window.EARTHLINE_DISPLAYED_RUN_16151;return d?.runToken!==p&&d?.contextComplete||window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970},prev,{timeout:44000}).catch(()=>{});
+            await page.waitForTimeout(1800);
+            console.log('RESULT reg',await page.evaluate(()=>window.EARTHLINE_ELDER_TREES_V1_17097.features().map(f=>f.geometry.coordinates).slice(0,10)));
+            if(process.env.SITE!=='city')await page.evaluate(center=>earthlineMap.jumpTo({center,zoom:16.37}),process.env.SITE==='mi'?[-85.61648,45.02459]:[-73.012909,44.513845]);
+            await page.waitForTimeout(2600);
+            await page.locator('#earthlineDeclareProperty16169').click();
+            const start=Date.now();
+            await page.waitForFunction(()=>window.EARTHLINE_ELDER_TREE_LAST_17097?.state==='committed'&&window.EARTHLINE_ELDER_TREE_LAST_17097.propertyRunIdentity,null,{timeout:45000}).catch(()=>{});
+            console.log('RESULT time',Date.now()-start);
+            await page.waitForTimeout(4500);
+            const r=await page.evaluate(()=>{
+              const e=window.EARTHLINE_ELDER_TREES_V1_17097,fs=e.features(),m=earthlineMap,sm=M.noBuildSourceMasks15843||{};
+              return {gauge:document.querySelector('#earthlineElderTreesGauge17097')?.innerText,bbox:M.loc?.bbox,center:m.getCenter(),last:window.EARTHLINE_ELDER_TREE_LAST_17097,screen:M.propertyGroundScreen,props:fs[0]?.properties,keys:Object.keys(M).filter(k=>/road|imperv|wood|vector|land|canop|building/i.test(k)),swales:M.authoritativeSafeSwales15815?.features?.length,points:fs.map(f=>{const p=f.geometry.coordinates,[x,y]=earthlineLngLatToGrid(...p).map(Math.round),i=idx(x,y);return [p,f.properties.height_m,Object.keys(sm).filter(k=>sm[k]?.[i]),[...new Set(m.queryRenderedFeatures(m.project(p)).filter(z=>z.source==='composite').map(z=>z.sourceLayer+'-'+z.properties.class))]]})};
+            });
+            for(const [key,val] of Object.entries(r))console.log('RESULT',key,JSON.stringify(val)?.slice(0,2600));
+            if(r.last?.state!=='committed'||(process.env.SITE==='city'?r.last.featureCount!==0:!r.last.featureCount))process.exitCode=1;
+            if(r.last.featureCount){
+              const pin=await page.evaluate(()=>{const p=earthlineMap.project(window.EARTHLINE_ELDER_TREES_V1_17097.features()[0].geometry.coordinates);const rect=earthlineMap.getContainer().getBoundingClientRect();return [rect.left+p.x,rect.top+p.y]});
+              await page.mouse.click(...pin);
+              await page.waitForTimeout(320);
+              const cards=await page.locator('.earthline-elder-info-20261130').allTextContents();
+              console.log('RESULT popup',JSON.stringify(cards));
+              if(!cards[0]?.includes("Age unknown")||cards[0].includes("Confidence"))process.exitCode=1;
+            }
+            const img=(await page.screenshot({type:'jpeg',quality:65})).toString('base64');
+            for(let i=0;i<img.length;i+=6000)console.log('IMG'+q,img.slice(i,i+6000));
+          }
+          if(process.env.SITE==='essex'){
+            await page.evaluate(()=>earthlineMap.jumpTo({center:[-73.084462,44.812395],zoom:16.38}));
+            await page.waitForTimeout(1600);
+            await page.locator('#earthlineDeclareProperty16169').click();
+            await page.waitForFunction(()=>{const r=window.EARTHLINE_ELDER_TREE_LAST_17097;return r?.state==='committed'&&r.propertyRunIdentity?.startsWith('-73.084462')},null,{timeout:35000});
+            await page.waitForTimeout(3500);
+            const after=await page.evaluate(()=>[window.EARTHLINE_ELDER_TREES_V1_17097.features().length,earthlineMap.queryRenderedFeatures({layers:['earthline-elder-tree-points-17097']}).length,document.querySelectorAll('.earthline-elder-info-20261130').length]);
+            console.log('RESULT repeat',after);
+            if(after.some(Boolean))process.exitCode=1;
+          }
+          await browser.close();
+          JS
+          node test.mjs
