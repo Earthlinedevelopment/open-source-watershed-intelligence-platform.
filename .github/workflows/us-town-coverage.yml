@@ -1,0 +1,30 @@
+name: us-town-coverage
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/us-town-coverage.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sSL https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/ | grep -iE "place.*national" | head -3 || true
+          python - <<'PY'
+          import urllib.request,zipfile,io,csv,json,re
+          codes=["AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY"]
+          towns=[]
+          for t in ['place','cousubs']:
+              for st in ['national']:
+                  url=f'https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_{t}_{st}.zip'
+                  z=zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(url,timeout=18).read()))
+                  rows=list(csv.DictReader(z.read(z.namelist()[0]).decode('latin1').splitlines(),delimiter='\t'))
+                  print('RESULT',len(rows),list(rows[0]))
+                  for r in rows:
+                      r={k.strip():v.strip() for k,v in r.items()}
+                      if r["USPS"] not in codes:continue
+                      if re.search(r'Albans|Peshawbestown|Essex Junction|Rutland city',r['NAME']):print('RESULT',r['NAME'],r['INTPTLAT'],r['INTPTLONG'])
+                      towns.append([r['USPS'],r['NAME'],float(r['INTPTLAT']),float(r['INTPTLONG'])])
+          print('RESULT counts',len(towns),len(set(r[0] for r in towns)))
+          open('us-towns.json','w').write(json.dumps(towns,separators=(',',':'))+'\n')
+          PY
