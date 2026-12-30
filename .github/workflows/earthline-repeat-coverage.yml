@@ -1,0 +1,59 @@
+name: earthline-repeat-coverage
+on:
+  push:
+    branches: [repair/nl-crosshair-20261219]
+    paths: [.github/workflows/earthline-repeat-coverage.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [essex,mi,nl]
+    env:
+      SITE: ${{ matrix.site }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-live
+      - run: |
+          npm install --no-save playwright
+          npx playwright install chromium
+          cat > test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:1520,height:820}});
+          page.on('pageerror',e=>console.log('RESULT error',e.message.slice(0,135)));
+          await page.goto('https://earthlinedevelopment.org/'+(process.env.SITE==='essex'?'v2/':'')+'?mi='+Date.now(),{waitUntil:'domcontentloaded'});
+          const site=process.env.SITE;
+          const [q,a,b]=({mi:['Peshawbestown, Michigan',[-85.61648,45.02459],[-85.61648,45.02459]],essex:['st. albans, vermont',[-73.084462,44.812395],[-73.012909,44.513845]],nl:['netherlands country',[5.2913,52.13260],[5.28486,52.13253]]})[site];
+          async function report(name){
+            const r=await page.evaluate(()=>{
+              const m=earthlineMap,d=window.EARTHLINE_DISPLAYED_RUN_16151,e=window.EARTHLINE_ELDER_TREE_LAST_17097,ls=m.getStyle().layers;
+              return {tier:d?.tier,center:m.getCenter(),loc:M.loc?.name,precip:M.loc?.precipIn,rain:document.body.innerText.match(/Average yearly rainfall:.{0,3}\s*[^\n]+/i)?.[0],elder:e?.featureCount,estate:e?.state,swales:M.authoritativeSafeSwales15815?.features?.length,zones:M.rechZones?.length,dem:M.demSource,status:document.querySelector('#earthlineVermontStatus16147')?.innerText?.slice(0,120),layers:ls.filter(l=>/aquifer.*(?:fill|label|evidence)|regis|mi-well|swale-strip|elder-tree|safe-life|natural-flip|dtm-contours|flow-line/.test(l.id)).map(l=>[l.id,m.queryRenderedFeatures({layers:[l.id]}).length]).filter(x=>x[1])}
+            });
+            console.log('RESULT',name,JSON.stringify(r));
+            return r;
+          }
+          async function regional(){
+            const prev=await page.evaluate(()=>window.EARTHLINE_DISPLAYED_RUN_16151?.runToken);
+            await page.locator('#searchInput').fill(q);
+            await page.locator('#searchInput').press('Escape');
+            await page.locator('#runBtn').click();
+            await page.waitForFunction(p=>{const d=window.EARTHLINE_DISPLAYED_RUN_16151;return d?.runToken!==p&&d?.contextComplete&&d.tier==='regional'},prev,{timeout:42000}).catch(()=>{});
+            await page.waitForTimeout(3000);
+            const r=await report('regional');if(r.tier!=='regional')process.exitCode=1;
+          }
+          await regional();
+          for(const c of [a,b]){
+            await page.evaluate(center=>earthlineMap.jumpTo({center,zoom:16.37}),c);
+            await page.waitForTimeout(2400);
+            await page.locator('#earthlineDeclareProperty16169').click();
+            await page.waitForTimeout(17500);
+            const r=await report('parcel');if(r.tier!=='property'||Math.abs(r.center.lng-c[0])>.0001)process.exitCode=1;
+          }
+          await regional();
+          await browser.close();
+          JS
+          node test.mjs
