@@ -123,7 +123,7 @@ async function region(query){
  if(row.pass){
    try{
      await page.waitForFunction(()=>window.EARTHLINE_REGIONAL_CONTEXT_16198?.runToken===window.EARTHLINE_REGIONAL_PERFORMANCE_16191?.runToken,null,{timeout:25000,polling:150});
-     context=await page.evaluate(()=>window.EARTHLINE_REGIONAL_CONTEXT_16198||null);
+     context=await page.evaluate(()=>({...window.EARTHLINE_REGIONAL_CONTEXT_16198,containment:window.EARTHLINE_OPTIONAL_CONTEXT_CONTAINMENT_16565||null,aquiferAudit:window.EARTHLINE_REGIONAL_AQUIFER_AUDIT_16126||null}));
    }catch(e){context={error:String(e)};}
  }
  row.context=context;
@@ -189,7 +189,7 @@ async function propertyAttempt(page,target,errors){
    return {published:p.published===true,settled:a.settled===true,result:a.result===true,renderVerified:a.renderVerified===true,center:a.center,runError:a.error||null,stage:a.stage,stageTimings:a.stageTimings||null,
       displayedTier:String(d.tier||d.mode||''),documentTier:document.documentElement.dataset.earthlineAnalysisTier,
       sourceTier:c.sourceTier||null,acquisitionResult:c.acquisitionResult||null,publicationAllowed:c.publicationAllowed===true||c.verified===true,verified:c.verified===true,exclusionVerified:c.exclusionVerified===true,
-      noBuildHash:src.noBuildMaskHash||null,scientificFingerprint:src.scientificInputFingerprint||null,sourceFingerprint:src.sourceStateFingerprint||null,
+      observation:{frame:src.observationFrame,woodlandReused:src.observationWoodlandReused,woodlandHash:src.woodlandRasterHash,vectorReused:c.observationReused||false,readiness:c.readinessWait,maskAudit:m.prescriptionMaskAudit15870?.valid,clearance:m.safetyAudit15806?.frozenClearance16255,sourcePath:c.portableEvidencePath16550},noBuildHash:src.noBuildMaskHash||null,scientificFingerprint:src.scientificInputFingerprint||null,sourceFingerprint:src.sourceStateFingerprint||null,
       publicationHashes:{noBuild:p.noBuildMaskHash,scientific:p.scientificInputFingerprint,source:p.sourceStateFingerprint},
       safeCount:Number(m.authoritativeSafeSwales15815?.features?.length||0),engineCount:Number(m.swales?.length||0),visible:v.visible===true,visibleCount:Number(v.count||0),publicationCount:Number(p.publicationCount||0),declaredSafeCount:p.safeCount,
       zero:m.prescriptionZeroReason15870||null,halt:m.prescriptionHalt15870||null,propertyFailure:m.propertyRunFailure16539||null,filter:m.safetyAudit15806?.filter||null,
@@ -205,7 +205,7 @@ async function propertyAttempt(page,target,errors){
  const maskPass=p.noBuildHash&&p.scientificFingerprint&&p.sourceFingerprint&&p.publicationHashes?.noBuild===p.noBuildHash&&p.publicationHashes?.scientific===p.scientificFingerprint&&p.publicationHashes?.source===p.sourceFingerprint&&p.publicationAllowed&&(p.sourceTier==='open-data'?!p.exclusionVerified&&['screened-clear','features-found'].includes(p.acquisitionResult):p.verified);
  if(!maskPass)failures.push('unverified Property exclusion evidence');
  const zeroPass=p.safeCount===0&&p.engineCount===0&&p.zero&&!p.halt&&!p.propertyFailure&&p.publicationCount===0&&p.layers?.every(x=>x==='none'||x==='missing');
- const positivePass=p.safeCount>0&&p.visible&&p.visibleCount===p.safeCount&&p.publicationCount===p.safeCount&&p.declaredSafeCount===p.safeCount&&p.filter?.sourceOwner==='frozen-scientific-input';
+ const positivePass=p.safeCount>0&&p.visible&&p.visibleCount===p.safeCount&&p.publicationCount===p.safeCount&&p.declaredSafeCount===p.safeCount&&(p.sourceTier==='authoritative-local'?(p.verified&&p.exclusionVerified&&p.safetyVerified&&p.lockVerified):p.filter?.sourceOwner==='frozen-scientific-input')&&p.safetyVerified&&p.lockVerified;
  if(!(zeroPass||positivePass))failures.push('swale publication/visibility/zero reason mismatch');
  const elderPass=p.elder?.state==='committed'&&p.elder.mapPublished===true&&p.elder.coverageKnown===true&&Number.isInteger(p.elder.count)&&p.elder.count>=0&&String(p.elder.identity||'').startsWith(target.lng.toFixed(6)+'|'+target.lat.toFixed(6)+'|');
  if(!elderPass)failures.push('Elder evidence not committed for this parcel');
