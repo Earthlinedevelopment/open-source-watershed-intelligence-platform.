@@ -27,7 +27,10 @@ jobs:
       - name: Reject direct production writers and malformed HTML/JS
         run: python3 tools/earthline-release-airlock-static.py
       - name: Compile pinned browser release test
-        run: node --check tests/earthline-release-airlock.mjs
+        run: |
+          node --check tests/earthline-release-airlock.mjs
+          node tests/us-state-search-ownership-20261230.mjs
+          node tests/regional-corridor-science-20261230.mjs
       - id: changes
         name: Detect science, client and data changes
         shell: bash
@@ -35,7 +38,7 @@ jobs:
           set -euo pipefail
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
             git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD > /tmp/earthline-diff.txt
-            if grep -Eq '^(index\.html|app/|data/|earthline-.*\.js)' /tmp/earthline-diff.txt; then
+            if grep -Eq '^(index\.html|v2/index\.html|app/|data/|earthline-.*\.js)' /tmp/earthline-diff.txt; then
               echo "runtime_changed=true" >> "$GITHUB_OUTPUT"
             else
               echo "runtime_changed=false" >> "$GITHUB_OUTPUT"
@@ -62,13 +65,71 @@ jobs:
       - run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
-      - name: Strict seven rollout-state scientific browser gate
+      - name: Strict eight priority-state scientific browser gate
         env:
-          EARTHLINE_EXTENDED: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+          EARTHLINE_EXTENDED: '0'
         run: node tests/earthline-release-airlock.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: earthline-immutable-release-gate
+          path: artifacts/release-airlock
+          retention-days: 14
+  all-other-states:
+    needs: static
+    if: ${{ needs.static.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Record exact candidate
+        run: |
+          git rev-parse HEAD
+          sha256sum index.html
+      - run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Run remaining state scientific gate shard
+        env:
+          EARTHLINE_SHARD: ${{ matrix.shard }}
+        run: node tests/earthline-release-airlock.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: earthline-state-shard-${{ matrix.shard }}
+          path: artifacts/release-airlock
+          retention-days: 14
+  mobile-michigan-vermont:
+    needs: static
+    if: ${{ needs.static.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Michigan and Vermont mobile scientific gate
+        env:
+          EARTHLINE_MOBILE: '1'
+        run: node tests/earthline-release-airlock.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: earthline-mobile-michigan-vermont
           path: artifacts/release-airlock
           retention-days: 14

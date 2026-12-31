@@ -5,14 +5,14 @@ on:
     paths:
       - .github/workflows/earthline-refresh-swale-cache-20261126.yml
 permissions:
-  contents: write
+  contents: read
 jobs:
   refresh:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: true
+          persist-credentials: false
       - name: Update swale script version from actual SHA256
         shell: bash
         run: |
@@ -31,13 +31,5 @@ jobs:
           page.write_bytes(updated)
           print('Expected swale script cache version:', version.decode())
           PY
-      - name: Commit HTML-only cache fix
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html
-          if ! git diff --cached --quiet; then
-            git commit -m "Match Property swale script cache key to served SHA256"
-            git push origin HEAD:pages-live
-          fi
+      - name: Review generated candidate diff (no repository mutation)
+        run: git diff --stat -- index.html

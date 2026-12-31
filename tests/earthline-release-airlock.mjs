@@ -10,10 +10,15 @@ const BASE='https://earthlinedevelopment.org/';
 const ROOT=process.cwd();
 const html=readFileSync(path.join(ROOT,'index.html'));
 const sha256=createHash('sha256').update(html).digest('hex');
-const critical=['Arizona','New Mexico','Colorado','Texas','California','Vermont','New York'];
-const extended=['Arkansas','Iowa','Nebraska','Oklahoma','Alaska'];
-const cases=process.env.EARTHLINE_EXTENDED==='1'?critical.concat(extended):critical;
-const ids={Arizona:'us-az','New Mexico':'us-nm',Colorado:'us-co',Texas:'us-tx',California:'us-ca',Vermont:'us-vt','New York':'us-ny',Arkansas:'us-ar',Iowa:'us-ia',Nebraska:'us-ne',Oklahoma:'us-ok',Alaska:'us-ak'};
+const critical=['Michigan','Vermont','Arizona','New Mexico','Colorado','Texas','California','New York'];
+const ids={"Alabama":"us-al","Alaska":"us-ak","Arizona":"us-az","Arkansas":"us-ar","California":"us-ca","Colorado":"us-co","Connecticut":"us-ct","Delaware":"us-de","Florida":"us-fl","Georgia":"us-ga","Hawaii":"us-hi","Idaho":"us-id","Illinois":"us-il","Indiana":"us-in","Iowa":"us-ia","Kansas":"us-ks","Kentucky":"us-ky","Louisiana":"us-la","Maine":"us-me","Maryland":"us-md","Massachusetts":"us-ma","Michigan":"us-mi","Minnesota":"us-mn","Mississippi":"us-ms","Missouri":"us-mo","Montana":"us-mt","Nebraska":"us-ne","Nevada":"us-nv","New Hampshire":"us-nh","New Jersey":"us-nj","New Mexico":"us-nm","New York":"us-ny","North Carolina":"us-nc","North Dakota":"us-nd","Ohio":"us-oh","Oklahoma":"us-ok","Oregon":"us-or","Pennsylvania":"us-pa","Rhode Island":"us-ri","South Carolina":"us-sc","South Dakota":"us-sd","Tennessee":"us-tn","Texas":"us-tx","Utah":"us-ut","Vermont":"us-vt","Virginia":"us-va","Washington":"us-wa","West Virginia":"us-wv","Wisconsin":"us-wi","Wyoming":"us-wy"};
+const remaining=Object.keys(ids).filter(q=>!critical.includes(q));
+const shard=process.env.EARTHLINE_SHARD;
+const mobile=process.env.EARTHLINE_MOBILE==='1';
+if(shard!==undefined&&(!/^[0-5]$/.test(shard)||mobile))throw Error('Invalid state test shard');
+const cases=mobile?critical.slice(0,2):shard!==undefined?
+ remaining.filter((_,i)=>i%6===Number(shard)):process.env.EARTHLINE_EXTENDED==='1'?critical.concat(remaining):critical;
+if(!cases.length)throw Error('No state test cases');
 mkdirSync('artifacts/release-airlock',{recursive:true});
 const browser=await chromium.launch({headless:true});
 const rows=[];
@@ -24,7 +29,7 @@ function haversine(a,b){
  return 2*R*Math.asin(Math.min(1,Math.sqrt(q)));
 }
 async function pinnedPage(){
- const ctx=await browser.newContext({viewport:{width:1600,height:950}});
+ const ctx=await browser.newContext(mobile?{viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1}:{viewport:{width:1600,height:950}});
  const page=await ctx.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
  await page.route('**/*',async route=>{
@@ -32,7 +37,7 @@ async function pinnedPage(){
    if(url.origin!==new URL(BASE).origin)return route.continue();
    let rel;
    try{rel=decodeURIComponent(url.pathname).replace(/^\/+/, '')}catch{return route.abort()}
-   if(!rel)rel='index.html';
+   if(!rel||rel.endsWith('/'))rel+='index.html';
    const local=path.resolve(ROOT,rel);
    if(local!==ROOT&&!local.startsWith(ROOT+path.sep))return route.abort();
    if(existsSync(local)&&statSync(local).isFile()){
@@ -50,7 +55,9 @@ async function region(query){
  const {ctx,page,errors}=await pinnedPage();let error=null;
  const t=Date.now();
  try{
-   await page.goto(BASE+'?earthline_airlock='+encodeURIComponent(query)+'_'+Date.now(),{waitUntil:'domcontentloaded',timeout:45000});
+   const address=BASE+(mobile&&query==='Michigan'?'v2/index.html':'')+'?earthline_airlock='+encodeURIComponent(query)+'_'+Date.now();
+   await page.goto(address,{waitUntil:'domcontentloaded',timeout:45000});
+   if(mobile&&query==='Michigan')await page.waitForURL(u=>u.origin===new URL(BASE).origin&&u.pathname==='/'&&u.searchParams.has('earthline_airlock'),{timeout:15000});
    await page.waitForSelector('#searchInput',{timeout:15000});
    await page.evaluate(q=>{
      const i=document.getElementById('searchInput'),b=document.getElementById('runBtn');
@@ -66,7 +73,7 @@ async function region(query){
    const u=window.EARTHLINE_CORRIDOR_PUBLICATION_AUDIT_16167||null;
    const pkg=window.EARTHLINE_LAST_ATOMIC_STATE_PACKAGE_16556||null;
    const a=window.EARTHLINE_LAND_VALIDITY_FLOW_AUDIT_16584||null;
-   const b=window.EARTHLINE_REGIONAL_JURISDICTION_BOUNDARY_AUDIT_16539||null;
+   const b=[window.EARTHLINE_REGIONAL_JURISDICTION_BOUNDARY_AUDIT_16539,window.EARTHLINE_VERMONT_PRODUCT_BOUNDARY_AUDIT_16178].find(x=>x?.runToken===p?.runToken&&x?.outsideAfterClip)||null;
    let fc=null;
    try{
      const map=(typeof earthlineMap!=='undefined'&&earthlineMap)||window.earthlineMap;
@@ -75,7 +82,7 @@ async function region(query){
    }catch{}
    return {profileId:pkg?.profileId||null,coreMs:p?.phaseTotalsMs?.coreTotalMs??null,
      swales:u?.generated??null,sourceFeatures:u?.sourceFeatures??null,
-     visible:u?.overlaySwaleLines??null,flowPaths:p?.waterPaths??null,
+     visible:u?.overlaySwaleLines??null,domPaths:document.querySelectorAll('#earthlineRegionalVectorOverlay16020 [data-layer="swale-opportunities"] > path.earthline-swale-core-16168').length,flowPaths:p?.waterPaths??null,
      unsafe:a?.unsafeSegments??null,outside:b?.outsideAfterClip?.swales??null,
      features:Array.isArray(fc?.features)?fc.features.map(f=>({
        coords:f?.geometry?.coordinates||null,slope:Number(f?.properties?.slope_pct)
@@ -89,12 +96,12 @@ async function region(query){
  const maxLength=lengths.length?Math.max(...lengths):null;
  const slopes=features.map(f=>f.slope),maxSlope=slopes.length?Math.max(...slopes):null;
  const fails=[];
- if(error||snap.failure)fails.push('engine failed: '+String(error||snap.failure).slice(0,140));
+ if(error||snap.failure)fails.push('engine failed: '+String(error||snap.failure?.error||JSON.stringify(snap.failure)).slice(0,240));
  if(errors.length)fails.push('uncaught JavaScript error');
  if(snap.tier!=='regional'||snap.profileId!==ids[query])fails.push('wrong run tier/target');
  if(!Number.isFinite(snap.coreMs)||snap.coreMs>15000)fails.push('core exceeds 15-second ceiling');
  if(!Number.isInteger(snap.swales)||snap.swales<=0||
-    snap.swales!==snap.sourceFeatures||snap.swales!==snap.visible||snap.swales!==features.length)
+    snap.swales!==snap.sourceFeatures||snap.swales!==snap.visible||snap.swales!==snap.domPaths||snap.swales!==features.length)
    fails.push('no swales or publication/source/display disagreement');
  if(!Number.isFinite(maxLength)||maxLength>4005)fails.push('invalid or overlong source corridor');
  if(!Number.isFinite(maxSlope)||maxSlope>4.0001||slopes.some(x=>!Number.isFinite(x)||x<0))
@@ -105,7 +112,7 @@ async function region(query){
  if(!Number.isInteger(snap.outside)||snap.outside!==0)
    fails.push(snap.outside===null?'missing jurisdiction boundary audit':'out-of-jurisdiction swale');
  const row={query,sha256,runWallMs:Date.now()-t,coreMs:snap.coreMs,waterPaths:snap.flowPaths,
-   count:snap.swales,maxLengthM:maxLength,maxSlope,unsafe:snap.unsafe,outside:snap.outside,
+   count:snap.swales,source:snap.sourceFeatures,rendered:snap.visible,domPaths:snap.domPaths,maxLengthM:maxLength,maxSlope,unsafe:snap.unsafe,outside:snap.outside,
    errors:errors.slice(-5),fails,pass:fails.length===0};
  rows.push(row);console.log('EARTHLINE_RELEASE_AIRLOCK '+JSON.stringify(row));
  await page.screenshot({path:'artifacts/release-airlock/'+query.toLowerCase().replace(/\s+/g,'-')+'.png'}).catch(()=>{});
@@ -113,7 +120,7 @@ async function region(query){
 }
 for(const q of cases)await region(q);
 await browser.close();
-const result={sha256,commit:process.env.GITHUB_SHA||null,critical:cases,passed:rows.filter(r=>r.pass).length,
+const result={sha256,mobile,shard:shard??null,commit:process.env.GITHUB_SHA||null,critical:cases,passed:rows.filter(r=>r.pass).length,
  failed:rows.filter(r=>!r.pass).map(r=>r.query),rows};
 writeFileSync('artifacts/release-airlock/results.json',JSON.stringify(result,null,2));
 console.log('EARTHLINE_RELEASE_AIRLOCK_SUMMARY '+JSON.stringify({

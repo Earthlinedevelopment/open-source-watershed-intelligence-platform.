@@ -8,7 +8,7 @@ on:
       - .github/workflows/phone-map-first-acceptance-20261128.yml
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   phone:
     runs-on: ubuntu-latest
@@ -27,16 +27,9 @@ jobs:
         run: python3 tools/repair-phone-asset-keys-20261128.py
       - name: Test map-first phone open, close, Property return, and hint dismissal
         run: node tests/earthline-phone-smoke-final-20261128.mjs
-      - name: Commit tested asset cache keys to isolated branch only
+      - name: Review generated candidate diff (no repository mutation)
         if: github.ref_name == 'repair/phone-map-first-20261128'
-        run: |
-          if ! git diff --quiet -- index.html; then
-            git config user.name 'Earthline Recovery Test'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add index.html
-            git commit -m 'fix(ui): refresh mobile and Elder script cache keys'
-            git push origin HEAD:repair/phone-map-first-20261128
-          fi
+        run: git diff --stat -- index.html
       - uses: actions/upload-artifact@v4
         if: always()
         with:

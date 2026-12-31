@@ -8800,7 +8800,7 @@ function earthlinePreparePlanningAquiferView(loc=M.loc){
 async function runSearch(options={}){
   const autoAnalyze=!!(options&&options.autoAnalyze===true);
   const input=document.getElementById("searchInput");
-  let q=input?input.value:"";
+  let q=typeof options.query==="string"?options.query:(input?input.value:"");
   const blankRequest=!q.trim();
   // The primary action must always do useful work. With a blank field, use the
   // current/default Earthline location directly and skip an unnecessary geocoder call.
@@ -10018,7 +10018,7 @@ const EARTHLINE_US_STATE_REGISTRY_16556=Object.freeze([
    national; jurisdiction-specific behavior is not encoded here. */
 const EARTHLINE_JURISDICTION_PROFILES_16549=EARTHLINE_US_STATE_REGISTRY_16556;
 function earthlineJurisdictionProfile16549(value16549){
-  const key16549=earthlinePlaceKey16537(value16549);
+  const key16549=earthlinePlaceKey16537(value16549).replace(/ (?:usa|us|united states(?: of america)?)$/,"");
   if(!key16549)return null;
   return EARTHLINE_US_STATE_REGISTRY_16556.find(profile16549=>profile16549.aliases.includes(key16549))||null;
 }
@@ -10037,18 +10037,68 @@ function earthlinePlaceLookupQuery16541(query16541){
     .trim()||raw16541;
 }
 window.earthlinePlaceLookupQuery16541=earthlinePlaceLookupQuery16541;
+/* A state-qualified lookup is a geographic constraint, not a ranking hint. */
+function earthlineUSPlaceQualifier20261230(query){
+  const norm=earthlinePlaceKey16537;
+  let text=norm(query).replace(/ (?:usa|us|united states(?: of america)?)$/,'');
+  const postal=text.match(/ (\d{5})(?: \d{4})?$/);
+  if(postal)text=text.slice(0,postal.index);
+  let best=null;
+  for(const profile of EARTHLINE_US_STATE_REGISTRY_16556){
+    for(const suffix of [norm(profile.query),norm(profile.abbr)]){
+      if(text.endsWith(' '+suffix)&&(!best||suffix.length>best.suffix.length))
+        best={profile,suffix,place:text.slice(0,-suffix.length-1),postal:postal&&postal[1]||''};
+    }
+  }
+  return best;
+}
+function earthlineUSCandidateMatches20261230(candidate,qualifier,requestedHouse){
+  const norm=earthlinePlaceKey16537,profile=qualifier.profile;
+  const context=Array.isArray(candidate.context)?candidate.context:[];
+  const region=context.find(c=>String(c.id||'').startsWith('region.'));
+  const country=context.find(c=>String(c.id||'').startsWith('country.'));
+  const short=String(region&&(region.short_code||region.properties?.short_code)||'').toLowerCase();
+  const countryShort=String(country&&(country.short_code||country.properties?.short_code)||'').toLowerCase();
+  const isUS=countryShort==='us'||norm(country?.text)==='united states';
+  if(short?short!=='us-'+profile.abbr.toLowerCase():!(isUS&&norm(region?.text)===norm(profile.query)))return false;
+  if(country&&(countryShort&&countryShort!=='us'||!countryShort&&norm(country.text)!=='united states'))return false;
+  if(qualifier.postal&&!context.some(c=>String(c.id||'').startsWith('postcode.')&&norm(c.text)===qualifier.postal))return false;
+  const type=earthlinePlaceType16537(candidate);
+  const alias=v=>norm(v).replace(/\bsaint\b/g,'st').replace(/\b(road|street|avenue|drive|lane|court|boulevard|highway|trail|parkway|place|terrace|circle|north|south|east|west)\b/g,w=>({road:'rd',street:'st',avenue:'ave',drive:'dr',lane:'ln',court:'ct',boulevard:'blvd',highway:'hwy',trail:'trl',parkway:'pkwy',place:'pl',terrace:'ter',circle:'cir',north:'n',south:'s',east:'e',west:'w'})[w]);
+  const contextNames=context.map(c=>alias(c.text||'')).filter(Boolean);
+  const contextText=' '+contextNames.join(' ')+' ';
+  const qualifiersMatch=rest=>!rest||contextText.includes(' '+rest+' ');
+  if(requestedHouse){
+    if(type!=='address')return false;
+    const house=String(candidate.address||'').trim()||((String(candidate.place_name||'').match(/^\s*(\d{1,6})\b/)||[])[1]||'');
+    if(house!==requestedHouse)return false;
+    const street=alias(candidate.text||String(candidate.place_name||'').split(',')[0].replace(/^\s*\d{1,6}\s+/,''));
+    const requested=alias(qualifier.place).replace(/^\d{1,6}\s+/,'');
+    return !!street&&(requested===street||requested.startsWith(street+' ')&&qualifiersMatch(requested.slice(street.length+1)));
+  }
+  if(!['place','locality','district','neighborhood'].includes(type))return false;
+  const placeAlias=v=>alias(v).replace(/ (?:city|town|village|cdp|municipality|borough|(?:charter )?township)$/,'');
+  const name=placeAlias(candidate.text||'');
+  const requested=placeAlias(qualifier.place);
+  return !!name&&(requested===name||requested.startsWith(name+' ')&&qualifiersMatch(requested.slice(name.length+1)));
+}
 function earthlineSelectPlaceCandidate16537(query16537,features16537){
-  const rows16537=Array.isArray(features16537)?features16537.filter(Boolean):[];
+  let rows16537=Array.isArray(features16537)?features16537.filter(Boolean):[];
   if(!rows16537.length)return null;
   const raw16537=earthlinePlaceKey16537(query16537);
   const requestedHouse16537=(String(query16537||"").match(/^\s*(\d{1,6})\b/)||[])[1]||"";
+  const qualifier20261230=earthlineUSPlaceQualifier20261230(query16537);
+  if(qualifier20261230){
+    rows16537=rows16537.filter(candidate=>earthlineUSCandidateMatches20261230(candidate,qualifier20261230,requestedHouse16537));
+    if(!rows16537.length)return null;
+  }
   if(requestedHouse16537){
     const address16537=rows16537.find(candidate16537=>{
       if(earthlinePlaceType16537(candidate16537)!=="address")return false;
       const house16537=String(candidate16537.address||"").trim()||((String(candidate16537.place_name||"").match(/^\s*(\d{1,6})\b/)||[])[1]||"");
       return house16537===requestedHouse16537;
     });
-    if(address16537)return address16537;
+    return address16537||null;
   }
   const regionIntent16537=/^(?:state|province|region)\s+of\b|\b(?:state|province|region)\s*$/.test(raw16537);
   const countryIntent16537=/\b(?:country|nation)\s*$/.test(raw16537);
@@ -29330,7 +29380,18 @@ body { overflow-x:hidden!important; }
     for(const id of ['nl-regis-extent','nl-regis-edge'])try{if(m?.getLayer(id))m.setLayoutProperty(id,'visibility','none')}catch(_){}
     try{if(m?.getLayer('earthline-nl-regis-samples'))m.setLayoutProperty('earthline-nl-regis-samples','visibility','none')}catch(_){}
     for(const id of ['earthline-nl-pdok-groundwater-20261218','earthline-nl-groundwater-name-labels-20261219'])try{if(m?.getLayer(id))m.setLayoutProperty(id,'visibility','none')}catch(_){}
-    earthlineSupersedePropertyForNewSearch16327(token,q);
+    if(!earthlineSupersedePropertyForNewSearch16327(token,q)){
+      const md=state();if(md)md.searchGen++;
+    }
+    // Retire the previous jurisdiction clip before resolving any new query.
+    const oldPackage=window.EARTHLINE_ACTIVE_JURISDICTION_PACKAGE_16556;
+    if(oldPackage?.packageKind==='country'){
+      try{m?.setRenderWorldCopies?.(false);}catch(_){}
+      window.EARTHLINE_ACTIVE_COUNTRY_PACKAGE_16845=null;
+      window.EARTHLINE_COUNTRY_TARGET_LOCK_16845=false;
+    }
+    window.EARTHLINE_ACTIVE_JURISDICTION_PACKAGE_16556=null;
+    const md=state();if(md)md.jurisdictionPackage16556=null;
     window.EARTHLINE_REGIONAL_VISUAL_DATA_16020=null;
     try{
       document.getElementById('earthlineRegionalVectorOverlay16020')?.replaceChildren();
@@ -30312,6 +30373,60 @@ body { overflow-x:hidden!important; }
     return {type:'FeatureCollection',features};
   }
   async function earthlineCooperativeYield16661(){if(globalThis.scheduler&&typeof globalThis.scheduler.yield==='function')return globalThis.scheduler.yield();return new Promise(r=>setTimeout(r,0));}
+  /* Regional screening corridors are bounded geographic samples of modeled contour
+     geometry, not engineered alignments. Walk the actual nearest-DEM-cell intervals,
+     retain contiguous qualifying land/flow/slope evidence, and limit along-line
+     length to 4 km independently of the regional DEM pixel size. */
+  function regionalCorridorDistance20261230(a,b){
+    const r=Math.PI/180,p=a[1]*r,q=b[1]*r,dp=q-p,dl=(b[0]-a[0])*r;
+    return 12742017.6*Math.asin(Math.min(1,Math.sqrt(Math.sin(dp/2)**2+Math.cos(p)*Math.cos(q)*Math.sin(dl/2)**2)));
+  }
+  function regionalCorridorLength20261230(coords){
+    let d=0;for(let i=1;i<coords.length;i++)d+=regionalCorridorDistance20261230(coords[i-1],coords[i]);return d;
+  }
+  function regionalCorridor20261230(hy,coords,channel,minSlope){
+    const runs=[];let active=null,travel=0;
+    const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+    const close=()=>{if(active&&active.length>0)runs.push(active);active=null;};
+    for(let j=1;j<coords.length;j++){
+      const a=coords[j-1],b=coords[j],ga=llGrid(hy,a),gb=llGrid(hy,b),cuts=[0,1];
+      const edges=(u,v)=>{if(u===v)return;for(let k=Math.ceil(Math.min(u,v)-.5);k+.5<Math.max(u,v);k++){const t=(k+.5-u)/(v-u);if(t>0&&t<1)cuts.push(t);}};
+      edges(ga.x,gb.x);edges(ga.y,gb.y);cuts.sort((u,v)=>u-v);
+      for(let i=1;i<cuts.length;i++){
+        const t0=cuts[i-1],t1=cuts[i];if(t1-t0<1e-10)continue;
+        const p=lerp(a,b,t0),q=lerp(a,b,t1),d=regionalCorridorDistance20261230(p,q);
+        if(!Number.isFinite(d)||d<.001)continue;
+        const t=(t0+t1)/2,x=Math.round(ga.x+(gb.x-ga.x)*t),y=Math.round(ga.y+(gb.y-ga.y)*t),k=y*hy.w+x;
+        const slope=hy.slope[k],acc=hy.acc[k],valid=(!hy.validityMask16584||hy.validityMask16584[k]===1)&&Number.isFinite(slope)&&slope>=minSlope&&slope<=4&&Number.isFinite(acc)&&acc<channel;
+        if(valid){
+          // Stay infinitesimally within the observed cell at its boundaries.
+          const pin=lerp(a,b,t0+(t1-t0)*1e-7),qin=lerp(a,b,t1-(t1-t0)*1e-7);
+          if(!active)active={pieces:[],length:0,start:travel};
+          active.pieces.push({a:pin,b:qin,d:regionalCorridorDistance20261230(pin,qin),slope,acc});
+          active.length+=d;
+        }else close();
+        travel+=d;
+      }
+    }
+    close();if(!runs.length)return null;
+    runs.sort((a,b)=>Math.min(3995,b.length)-Math.min(3995,a.length)||Math.abs(a.start+a.length/2-travel/2)-Math.abs(b.start+b.length/2-travel/2));
+    const run=runs[0],total=run.pieces.reduce((n,p)=>n+p.d,0),span=Math.min(3995,total),start=(total-span)/2,end=start+span;
+    if(!Number.isFinite(span)||span<1)return null;
+    const segment=[];let offset=0,weightedSlope=0,weightedAcc=0,maxSlope=0,maxAcc=0,weight=0;
+    const push=p=>{const last=segment[segment.length-1];if(!last||regionalCorridorDistance20261230(last,p)>.0001)segment.push(p);};
+    for(const part of run.pieces){
+      const next=offset+part.d,lo=Math.max(start,offset),hi=Math.min(end,next);
+      if(hi>lo&&part.d>0){
+        push(lerp(part.a,part.b,(lo-offset)/part.d));push(lerp(part.a,part.b,(hi-offset)/part.d));
+        const w=hi-lo;weight+=w;weightedSlope+=part.slope*w;weightedAcc+=part.acc*w;maxSlope=Math.max(maxSlope,part.slope);maxAcc=Math.max(maxAcc,part.acc);
+      }
+      offset=next;
+    }
+    if(segment.length<2||!weight||regionalCorridorLength20261230(segment)>4000)return null;
+    if(segment.length===2)segment.splice(1,0,lerp(segment[0],segment[1],.5));
+    const g=llGrid(hy,segment[Math.floor((segment.length-1)/2)]);
+    return {segment,x:Math.round(g.x),y:Math.round(g.y),slope:maxSlope,meanSlope:weightedSlope/weight,acc:weightedAcc/weight,maxAcc};
+  }
   async function makeSwales(hy,contours,focusMode=false,jurisdictionGeometry16539=null,supplementalCandidates16702=null){
     const lines=(contours&&contours.features||[]).filter(f=>f&&f.properties&&f.properties.feature_type==='contour'&&f.geometry&&f.geometry.type==='LineString');
     const channel=percentile(hy.acc,.972),accLow=percentile(hy.acc,.22),accMid=percentile(hy.acc,.72),accHigh=percentile(hy.acc,.91),candidates=[];
@@ -30336,10 +30451,17 @@ body { overflow-x:hidden!important; }
         }
       }
       if(linePx16632<minLinePx16632)return null;
+      if(!focusMode){
+        const sample=regionalCorridor20261230(hy,segment,channel,relaxed?.05:.20);
+        if(!sample)return null;
+        const slopeScore=Math.max(0,1-Math.abs(sample.meanSlope-3.4)/(relaxed?12:7.5));
+        const meanAcc=sample.acc,flowScore=meanAcc<=accLow?.18:meanAcc<=accMid?.18+.70*(meanAcc-accLow)/Math.max(1,accMid-accLow):Math.max(.18,.88-.48*(meanAcc-accMid)/Math.max(1,accHigh-accMid));
+        return {...sample,score:slopeScore*.56+flowScore*.28+Math.min(1,linePx16632/85)*.16,confidence:relaxed?'screening':'preferred',minLinePx16632};
+      }
       const stride=Math.max(1,Math.floor(segment.length/22));let valid=0,sumSlope=0,sumAcc=0,maxAcc=0,anchor=null;
       for(let k=1;k<segment.length-1;k+=stride){
         const g=llGrid(hy,segment[k]),x=Math.max(1,Math.min(hy.w-2,Math.round(g.x))),y=Math.max(1,Math.min(hy.h-2,Math.round(g.y))),i=y*hy.w+x;
-        const slope=hy.slope[i],acc=hy.acc[i],minSlope=relaxed?.05:.20,maxSlope=relaxed?(focusMode?18:4):13.5;
+        const slope=hy.slope[i],acc=hy.acc[i],minSlope=relaxed?.05:.20,maxSlope=relaxed?18:13.5;
         if(!Number.isFinite(slope)||slope<minSlope||slope>maxSlope||acc>=channel)continue;
         valid++;sumSlope+=slope;sumAcc+=acc;maxAcc=Math.max(maxAcc,acc);if(!anchor)anchor={x,y};
       }
@@ -30361,12 +30483,9 @@ body { overflow-x:hidden!important; }
         ?window.earthlineClipVermontLine16178(candidate16539&&candidate16539.segment||[],jurisdictionGeometry16539.earthlineVermontGeometry16750)
         :earthlineClipLine16539(candidate16539&&candidate16539.segment||[],jurisdictionGeometry16539);
       if(!runs16539.length){if(candidate16539)jurisdictionScreenCache16592.set(candidate16539,null);return null;}
-      runs16539.sort((a16539,b16539)=>lineLengthPixels(hy,b16539)-lineLengthPixels(hy,a16539));
+      runs16539.sort((a16539,b16539)=>regionalCorridorLength20261230(b16539)-regionalCorridorLength20261230(a16539));
       const segment16539=runs16539[0];
-      const minimumScreenPx16737=candidate16539&&candidate16539.coverageGap16731
-        ?0.75
-        :Math.max(4,Math.min(10,Number(candidate16539&&candidate16539.minLinePx16632)||10));
-      if(!segment16539||segment16539.length<2||lineLengthPixels(hy,segment16539)<minimumScreenPx16737){if(candidate16539)jurisdictionScreenCache16592.set(candidate16539,null);return null;}
+      if(!segment16539||segment16539.length<2||regionalCorridorLength20261230(segment16539)<1){if(candidate16539)jurisdictionScreenCache16592.set(candidate16539,null);return null;}
       const mid16539=segment16539[Math.floor((segment16539.length-1)/2)],grid16539=llGrid(hy,mid16539);
       if(!grid16539||!Number.isFinite(grid16539.x)||!Number.isFinite(grid16539.y)){if(candidate16539)jurisdictionScreenCache16592.set(candidate16539,null);return null;}
       const screenedCandidate16592=Object.assign({},candidate16539,{
@@ -30425,7 +30544,7 @@ body { overflow-x:hidden!important; }
         at:new Date().toISOString()
       };
     }
-    if(!focusMode&&Array.isArray(supplementalCandidates16702)&&supplementalCandidates16702.length)candidates.push(...supplementalCandidates16702);
+    if(!focusMode&&Array.isArray(supplementalCandidates16702)&&supplementalCandidates16702.length)candidates.push(...supplementalCandidates16702.filter(c=>Number.isFinite(c.slope)&&c.slope>=0&&c.slope<=4&&Array.isArray(c.segment)&&c.segment.length>=2&&regionalCorridorLength20261230(c.segment)<=4000));
     const preferredEligibleCount16539=await jurisdictionEligibleCount16539(candidates);
     if(!focusMode||preferredEligibleCount16539<36){
       for(const f of lines){const coords=f.geometry.coordinates;if(coords.length<12)continue;for(const frac of [.28,.56,.82]){const c=sampleSegment(coords,Math.max(3,Math.min(coords.length-4,Math.round((coords.length-1)*frac))),true);if(c)candidates.push(c);}}
@@ -30840,7 +30959,7 @@ body { overflow-x:hidden!important; }
        regional corridor because nearest-cell sampling can vary by more than 5 m.
        Regional corridors remain indicative and carry the audit values, but are
        not silently erased by a property/focus-scale tolerance. */
-    const acceptedChosen=focusMode?auditedCandidates.filter(c=>c.contourAudit16166.valid):auditedCandidates;
+    const acceptedChosen=focusMode?auditedCandidates.filter(c=>c.contourAudit16166.valid):auditedCandidates.filter(c=>Number.isFinite(c.slope)&&c.slope>=0&&c.slope<=4&&regionalCorridorLength20261230(c.segment)<=4000);
     const contourAudit={
       build:'EARTHLINE 16167',tier:focusMode?'focus':'regional',enforced:!!focusMode,
       evaluated:chosen.length,accepted:acceptedChosen.length,rejected:chosen.length-acceptedChosen.length,
@@ -30873,7 +30992,7 @@ body { overflow-x:hidden!important; }
         longitudinal_relief_m:Number.isFinite(relief)?Number(relief.toFixed(2)):null,
         end_to_end_drop_m:Number.isFinite(drop)?Number(drop.toFixed(2)):null,
         label:grade+rank+' — '+gradeLabel+' '+(focusMode?'FOCUS':'REGIONAL')+' BIOSWALE OPPORTUNITY',
-        screening:focusMode?'Earthline focus corridor derived from a modeled contour; longitudinal relief and end-to-end elevation change are each limited to 5 m. Field and bare-earth verification remain required.':'Earthline regional opportunity corridor derived from modeled contour geometry. The 5 m focus tolerance is not enforced against coarse regional DEM cells; a focus or property run is required before placement.'
+        screening:focusMode?'Earthline focus corridor derived from a modeled contour; longitudinal relief and end-to-end elevation change are each limited to 5 m. Field and bare-earth verification remain required.':'Earthline regional opportunity corridor derived from modeled contour geometry; modeled sampled slope is at most 4% and indicative length at most 4 km. The 5 m focus tolerance is not enforced against coarse regional DEM cells; a focus or property run is required before placement.'
       },geometry:{type:'LineString',coordinates:c.segment}});
     }
     const generationAudit={
@@ -31336,8 +31455,15 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     const vt=match[2][0]==='v',code=vt?'VT':'MI',stateName=vt?'Vermont':'Michigan';
     return selectCensusPlace(censusVTMI,code,stateName,match,norm);
   }
+  // The pinned 2024 arrays contain Census places first, then county subdivisions.
+  // These are the verified place-prefix lengths of the shipped datasets, not jurisdiction-specific rules.
+  const censusPlaceCounts2024=Object.freeze({"AK":355,"AL":594,"AR":625,"AZ":467,"CA":1618,"CO":482,"CT":215,"DE":79,"FL":956,"GA":675,"HI":163,"IA":1026,"ID":236,"IL":1461,"IN":976,"KS":740,"KY":555,"LA":489,"MA":248,"MD":536,"ME":155,"MI":745,"MN":915,"MO":1082,"MS":427,"MT":497,"NC":776,"ND":406,"NE":593,"NH":100,"NJ":700,"NM":528,"NV":132,"NY":1293,"OH":1265,"OK":846,"OR":426,"PA":2002,"RI":36,"SC":475,"SD":485,"TN":504,"TX":1863,"UT":334,"VA":688,"VT":180,"WA":639,"WI":808,"WV":439,"WY":205});
   function selectCensusPlace(rows,code,stateName,match,norm){
-    const candidates=rows.filter(([st,name])=>st===code&&[norm(name),norm(name).replace(/ (?:city|village|cdp|town|municipality|borough|(?:charter )?township)$/,'')].includes(match[1]));
+    const stateRows=rows.filter(([st])=>st===code);
+    const isMatch=([,name])=>[norm(name),norm(name).replace(/ (?:city|village|cdp|town|municipality|borough|(?:charter )?township)$/,'')].includes(match[1]);
+    const placeCount=censusPlaceCounts2024[code];
+    const placeMatches=stateRows.slice(0,placeCount).filter(isMatch);
+    const candidates=placeMatches.length?placeMatches:stateRows.slice(placeCount).filter(isMatch);
     if(!candidates.length)return null;
     const rank=name=>norm(name)===match[1]?0:/ city$/i.test(name)?1:/ (village|CDP)$/i.test(name)?2:3;
     candidates.sort((a,b)=>rank(a[1])-rank(b[1]));
@@ -31365,8 +31491,9 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     if(!Array.isArray(rows)){censusByState.delete(code);return null}
     return selectCensusPlace(rows,code,profile.query,[null,place],norm);
   }
-  async function resolveSearch(q){
+  async function resolveSearch(q,runToken){
     const qk=key(q),profile16549=(typeof earthlineJurisdictionProfile16549==='function'?earthlineJurisdictionProfile16549(q):null),preset=PRESETS[qk]||censusPlaceVTMI(q)||(!profile16549&&await usPlaceByState(q));
+    if(!isCurrentRun(runToken))throw Error("search superseded");
     const s=state();
     /* EARTHLINE 16777 — registered U.S. states are authoritative before legacy
        place presets. This is a routing/identity repair only; science is unchanged. */
@@ -31375,6 +31502,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
          point and Regional extent are resolved as one immutable package. Nothing
          is committed to mutable run state until the complete package exists. */
       const package16556=await earthlineResolveAtomicUSStatePackage16556(profile16549);
+      if(!isCurrentRun(runToken))throw Error("search superseded");
       const loc16556=JSON.parse(JSON.stringify(package16556.location));
       if(s){
         s.loc=loc16556;
@@ -31394,12 +31522,13 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     }
     const town=resolveDutchTown20261219(q);
     if(town){if(s){s.loc=town;s.appliedSearchText=q;s.centerLng=town.lng;s.centerLat=town.lat;s.viewZoom=town.zoomHint;}return town;}
-    if(preset){const loc=Object.assign({},preset,{query:q});if(s){s.loc=loc;s.appliedSearchText=q;}return loc;}
+    if(preset){const loc=Object.assign({},preset,{query:q});if(s){s.loc=loc;s.appliedSearchText=q;s.centerLng=Number(loc.lng);s.centerLat=Number(loc.lat);if(Number.isFinite(Number(loc.zoomHint)))s.viewZoom=Number(loc.zoomHint);}return loc;}
     const known=knownPropertyPreset(q);
     if(known){
       if(typeof applyLocation==='function'){
         const gen=s?++s.searchGen:undefined;
         const ok=await withTimeout(applyLocation(known,null,gen,{analyzeNow:false}),45000,'known property setup');
+        if(!isCurrentRun(runToken))throw Error("search superseded");
         if(!ok)throw new Error('known property could not be prepared');
       }else if(s){s.loc=known;s.appliedSearchText=q;}
       const st=state();return st&&st.loc?st.loc:known;
@@ -31414,7 +31543,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     const propertyLoc16922=!!(place16922==='selected_site'||s.loc.propertyMode===true||s.loc.userSelectedSite===true);
     if(!propertyLoc16922)return s.loc;
   }
-    let fn=null;try{fn=typeof runSearch==='function'?runSearch:window.runSearch;}catch(_){fn=window.runSearch;}if(typeof fn!=='function')throw new Error('search controller unavailable');const ok=await withTimeout(fn({autoAnalyze:false}),30000,'location search');if(!ok)throw new Error('location search did not resolve');const st=state();if(!st||!st.loc)throw new Error('no location returned');return st.loc;
+    let fn=null;try{fn=typeof runSearch==='function'?runSearch:window.runSearch;}catch(_){fn=window.runSearch;}if(typeof fn!=='function')throw new Error('search controller unavailable');const ok=await withTimeout(fn({autoAnalyze:false,query:q}),30000,'location search');if(!isCurrentRun(runToken))throw Error("search superseded");if(!ok)throw new Error('location search did not resolve');const st=state();if(!st||!st.loc)throw new Error('no location returned');return st.loc;
   }
   function setRasterOpacity(m,layerId,value){try{if(m&&m.getLayer&&m.getLayer(layerId))m.setPaintProperty(layerId,'raster-opacity',value);}catch(_){}}
   function normalizeSearchAlias(q){
@@ -32308,6 +32437,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     let countryPackage16845=null;
     if(countryRequest16845){
       countryPackage16845=await earthlineResolveAtomicCountryPackage16845(q,loc);
+      if(!isCurrentRun(runToken))return false;
       try{window.EARTHLINE_COUNTRY_HANDOFF_AUDIT_16845=Object.assign({},window.EARTHLINE_COUNTRY_HANDOFF_AUDIT_16845||{},{stage:'resolved',packageResolved:!!countryPackage16845,hasCenter:!!(countryPackage16845&&countryPackage16845.center),hasLocation:!!(countryPackage16845&&countryPackage16845.location),packageProfileId:String(countryPackage16845&&countryPackage16845.profileId||''),at:new Date().toISOString()})}catch(_){}
       try{window.EARTHLINE_COUNTRY_HANDOFF_AUDIT_16845=Object.assign({},window.EARTHLINE_COUNTRY_HANDOFF_AUDIT_16845||{},{stage:'resolved',packageResolved:!!countryPackage16845,hasCenter:!!(countryPackage16845&&countryPackage16845.center),hasLocation:!!(countryPackage16845&&countryPackage16845.location),packageProfileId:String(countryPackage16845&&countryPackage16845.profileId||''),at:new Date().toISOString()})}catch(_){}
       try{window.EARTHLINE_COUNTRY_HANDOFF_AUDIT_16845=Object.assign({},window.EARTHLINE_COUNTRY_HANDOFF_AUDIT_16845||{},{stage:'resolved',packageResolved:!!countryPackage16845,hasCenter:!!(countryPackage16845&&countryPackage16845.center),hasLocation:!!(countryPackage16845&&countryPackage16845.location),packageProfileId:String(countryPackage16845&&countryPackage16845.profileId||''),at:new Date().toISOString()})}catch(_){}
@@ -33754,7 +33884,7 @@ try{
         const geoGen=++st.searchGen;
         loc=await withTimeout(geocodeMapbox(q,geoGen),15000,'exact address geocode');
       }
-      if(!loc)throw new Error('exact address could not be confirmed for '+q);
+      if(!loc||String(loc.placeType||'').toLowerCase()!=='address')throw new Error('exact address could not be confirmed for '+q);
       if(!isCurrentRun(runToken)){recordRun('direct_address_discarded',runToken,{discardReason:'superseded_run'});return false;}
       loc.placeType='address';loc.userSelectedSite=true;loc.zoomHint=Math.max(17,n(loc.zoomHint,17));loc.acres=20;
       st.loc=loc;st.appliedSearchText=q;st.centerLng=Number(loc.lng);st.centerLat=Number(loc.lat);
@@ -33860,7 +33990,7 @@ try{
         if(z>=15.5){setBusy(true,'ANALYZING PROPERTY');const out=await runPropertyDirect('');if(!isCurrentRun(runToken))return false;return out!==false;}
         throw new Error('enter a location, exact address, or project boundary');
       }
-      const loc=await resolveSearch(q);try{const setChosen=window.earthlineSetChosenLocation16189;if(typeof setChosen==='function')setChosen(q,loc);else recordRun('chosen_location_owner_unavailable',runToken,{query:q});}catch(error){recordRun('chosen_location_warning',runToken,{error:String(error&&error.message||error)});}if(!isCurrentRun(runToken)){recordRun('resolved_location_discarded',runToken,{discardReason:'superseded_run'});return false;}
+      const loc=await resolveSearch(q,runToken);if(!isCurrentRun(runToken))return false;try{const setChosen=window.earthlineSetChosenLocation16189;if(typeof setChosen==='function')setChosen(q,loc);else recordRun('chosen_location_owner_unavailable',runToken,{query:q});}catch(error){recordRun('chosen_location_warning',runToken,{error:String(error&&error.message||error)});}if(!isCurrentRun(runToken)){recordRun('resolved_location_discarded',runToken,{discardReason:'superseded_run'});return false;}
       if(isRegional(q,loc))return await runRegional(q,loc,runToken);
       setBusy(true,'ANALYZING PROPERTY');
       setRunStatus('Preparing the declared property analysis for '+q+'…','pending');
@@ -35072,6 +35202,7 @@ html.earthline-map-only-16169 #earthlineMapOnlyExit16169{display:flex;align-item
         const settledAt16260=new Date().toISOString();
         setAudit({settled:true,result:true,timedOut:false,corridors:count,renderVerified:false,renderPending:true,renderMode:'pending-authoritative-safe-lines',sourceEvidence:propertyEvidenceSnapshot16206(),publicationAudit:window.EARTHLINE_PROPERTY_PUBLICATION_AUDIT_16220||null,safeFallback,texture,stageTimings:Object.assign({},m.lastTiming||{}),elapsedSeconds:Math.round((performance.now()-started)/1000),settledAt:settledAt16260});
         settlePropertyMapVisibility16260(count,texture,serial);
+        try{window.EARTHLINE_ELDER_TREES_V2_17118?.refresh?.()}catch(_){} /* EARTHLINE_V2_CANONICAL_PROPERTY_ELDER_REFRESH_17157 */
         return true;
       }
       if(count>0&&texture.ok){const d=Number(texture.directional||0),n=Number(texture.neutral||0),authoritative16516=typeof window.earthlinePropertyEvidenceIsAuthoritative16516==='function'&&window.earthlinePropertyEvidenceIsAuthoritative16516();status(authoritative16516?('Property detail published — '+count+' verified bioswale'+(count===1?'':'s')+' in the selected 20-acre area. '+d+' terrain-oriented corridor'+(d===1?'':'s')+' show water uphill and berm downhill; '+n+' corridor'+(n===1?'':'s')+' use'+(n===1?'s':'')+' a neutral ribbon because orientation is indeterminate.'):('Property detail published — '+count+' modeled bioswale'+(count===1?'':'s')+' in the selected 20-acre area. '+d+' terrain-oriented corridor'+(d===1?'':'s')+' show water uphill and berm downhill; '+n+' corridor'+(n===1?'':'s')+' use'+(n===1?'s':'')+' a neutral ribbon because orientation is indeterminate. Exclusion evidence is not authoritative; field verification required.'),'published');setTierNotice('property',authoritative16516?(n>0?'PROPERTY DETAIL · '+d+' TERRAIN-ORIENTED · '+n+' NEUTRAL':'PROPERTY DETAIL · TERRAIN-VERIFIED UPHILL WATER ACTIVE'):(n>0?'PROPERTY DETAIL · '+d+' TERRAIN-ORIENTED · '+n+' NEUTRAL · FIELD VERIFY':'PROPERTY DETAIL · TERRAIN-ORIENTED · FIELD VERIFY'))}
@@ -35079,7 +35210,7 @@ html.earthline-map-only-16169 #earthlineMapOnlyExit16169{display:flex;align-item
       else{const authoritative16516=typeof window.earthlinePropertyEvidenceIsAuthoritative16516==='function'&&window.earthlinePropertyEvidenceIsAuthoritative16516();status(authoritative16516?'Property detail published — no qualifying bioswale corridors were identified in the selected 20-acre area after terrain and exclusion verification.':'Property detail published — no qualifying bioswale corridors were identified in the selected 20-acre area after terrain screening and available exclusion checks. Exclusion evidence is not authoritative; field verification required.','published');setTierNotice('property',authoritative16516?'PROPERTY DETAIL · VERIFIED ZERO-CORRIDOR RESULT':'PROPERTY DETAIL · ZERO QUALIFYING CORRIDORS · FIELD VERIFY')}
       earthlinePropertyTerminalStage16319('published','Property detail published.');
       earthlinePropertyTrace16319("terminalPropertyRun","exit",{result:true,corridors:count,renderVerified});
-      setAudit({stage:'published',stageLabel:'published',settled:true,result:true,timedOut:false,corridors:count,renderVerified,renderMode:texture.ok?'natural-texture':(safeFallback.ok?'authoritative-safe-lines':'verified-zero'),sourceEvidence:propertyEvidenceSnapshot16206(),publicationAudit:window.EARTHLINE_PROPERTY_PUBLICATION_AUDIT_16220||null,safeFallback,texture,stageTimings:Object.assign({},m.lastTiming||{}),elapsedSeconds:Math.round((performance.now()-started)/1000),settledAt:new Date().toISOString()});return true;
+      setAudit({stage:'published',stageLabel:'published',settled:true,result:true,timedOut:false,corridors:count,renderVerified,renderMode:texture.ok?'natural-texture':(safeFallback.ok?'authoritative-safe-lines':'verified-zero'),sourceEvidence:propertyEvidenceSnapshot16206(),publicationAudit:window.EARTHLINE_PROPERTY_PUBLICATION_AUDIT_16220||null,safeFallback,texture,stageTimings:Object.assign({},m.lastTiming||{}),elapsedSeconds:Math.round((performance.now()-started)/1000),settledAt:new Date().toISOString()});try{window.EARTHLINE_ELDER_TREES_V2_17118?.refresh?.()}catch(_){} /* EARTHLINE_V2_CANONICAL_PROPERTY_ELDER_REFRESH_17157 */return true;
     }catch(err){const reason=String(err?.message||err||'unknown property error');earthlinePropertyTerminalStage16319('failed','Property analysis failed.');earthlinePropertyTrace16319("terminalPropertyRun","exit",{result:false,error:reason});setTierNotice('focus','');status('PROPERTY ANALYSIS FAILED — '+reason+'. No unverified property output was published.','failed');setAudit({stage:'failed',stageLabel:'failed',settled:true,result:false,timedOut:false,error:reason,sourceEvidence:propertyEvidenceSnapshot16206(),stageTimings:Object.assign({},m.lastTiming||{}),elapsedSeconds:Math.round((performance.now()-started)/1000),settledAt:new Date().toISOString()});return false;}
     finally{if(serial===runSerial){running=false;document.documentElement.dataset.earthlinePropertyRunState='idle';document.documentElement.classList.remove('earthline-property-running-16233');clearTimers();setButton(false);clearAllBusy();restoreGrab();try{window.getSelection?.()?.removeAllRanges?.();button()?.blur?.()}catch(_){}updateBuild();earthlinePropertyTrace16319("terminal finally","mark",{runState:'idle'});window.EARTHLINE_PROPERTY_TRACE_ACTIVE_16319=false}}
   }
@@ -36210,7 +36341,7 @@ body{display:block!important}
   function host(){return document.querySelector('.map-area')||document.getElementById('mapboxBase');}
   function svgEl(name,attrs){const el=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs||{}))el.setAttribute(k,String(v));return el;}
   function overlay(){let el=document.getElementById('earthlineRegionalVectorOverlay16020');if(el)return el;const h=host();if(!h)return null;el=svgEl('svg',{id:'earthlineRegionalVectorOverlay16020','aria-hidden':'true',preserveAspectRatio:'none'});h.appendChild(el);return el;}
-  function project(ll){const map=m();if(!map||!ll)return null;try{const p=map.project({lng:Number(ll[0]),lat:Number(ll[1])});return Number.isFinite(p.x)&&Number.isFinite(p.y)?{x:p.x,y:p.y}:null;}catch(_){try{const p=map.project([Number(ll[0]),Number(ll[1])]);return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?{x:p.x,y:p.y}:null;}catch(__){return null;}}}
+  function project(ll){const map=m();if(!map||!ll)return null;let lng=Number(ll[0]),lat=Number(ll[1]);if(!Number.isFinite(lng)||!Number.isFinite(lat))return null;try{const centerLng=Number(map.getCenter?.().lng);if(Number.isFinite(centerLng)){while(lng-centerLng>180)lng-=360;while(lng-centerLng<-180)lng+=360;}}catch(_){}try{const p=map.project({lng,lat});return Number.isFinite(p.x)&&Number.isFinite(p.y)?{x:p.x,y:p.y}:null;}catch(_){try{const p=map.project([lng,lat]);return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?{x:p.x,y:p.y}:null;}catch(__){return null;}}}
   function points(coords){const out=[];for(const ll of coords||[]){const p=project(ll);if(p){const q=out[out.length-1];if(!q||Math.hypot(q.x-p.x,q.y-p.y)>.35)out.push(p);}}return out;}
   function jurisdictionClipD16020(){try{const pkg=window.EARTHLINE_ACTIVE_JURISDICTION_PACKAGE_16556||null,g=pkg&&pkg.boundary&&pkg.boundary.geometry;if(!g)return '';const polys=g.type==='Polygon'?[g.coordinates||[]]:g.type==='MultiPolygon'?(g.coordinates||[]):[];let d='';for(const rings of polys)for(const ring of (rings||[])){const pts=points(ring);if(pts.length<3)continue;d+='M '+pts[0].x.toFixed(1)+' '+pts[0].y.toFixed(1);for(let i=1;i<pts.length;i++)d+=' L '+pts[i].x.toFixed(1)+' '+pts[i].y.toFixed(1);d+=' Z ';}return d.trim();}catch(_){return '';}}
   function spline(pts){if(!pts||pts.length<2)return '';if(pts.length<3)return 'M '+pts[0].x.toFixed(1)+' '+pts[0].y.toFixed(1)+' L '+pts[1].x.toFixed(1)+' '+pts[1].y.toFixed(1);let d='M '+pts[0].x.toFixed(1)+' '+pts[0].y.toFixed(1);for(let i=0;i<pts.length-1;i++){const p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||p2;const c1={x:p1.x+(p2.x-p0.x)/6,y:p1.y+(p2.y-p0.y)/6},c2={x:p2.x-(p3.x-p1.x)/6,y:p2.y-(p3.y-p1.y)/6};d+=' C '+c1.x.toFixed(1)+' '+c1.y.toFixed(1)+' '+c2.x.toFixed(1)+' '+c2.y.toFixed(1)+' '+p2.x.toFixed(1)+' '+p2.y.toFixed(1);}return d;}
@@ -36259,8 +36390,12 @@ body{display:block!important}
     const gradeCounts={A:0,B:0,C:0},gradeLabels=[];
     for(const f of (lastData.swales&&lastData.swales.features||[])){
       if(!f.geometry||f.geometry.type!=='LineString')continue;
-      const pts=points(f.geometry.coordinates),len=polyLength(pts),activeTier=activeTier16168();
-      if(activeTier==='focus'?(pts.length<3||len<22):(pts.length<2||len<10))continue;
+      const activeTier=activeTier16168();
+      /* Regional evidence must not disappear when the map zoom makes a real
+         bounded corridor shorter than ten screen pixels. Preserve geographic
+         geometry; round caps provide a legible mark without extending the line. */
+      const pts=activeTier==='focus'?points(f.geometry.coordinates):f.geometry.coordinates.map(project).filter(Boolean),len=polyLength(pts);
+      if(activeTier==='focus'?(pts.length<3||len<22):(pts.length<2||!Number.isFinite(len)||len<=0))continue;
       const props=f.properties||{},grade=/^[ABC]$/.test(String(props.grade||''))?String(props.grade):'C';
       const rank=(gradeCounts[grade]||0)+1,score=Math.max(0,Math.min(100,Number(props.score||0)));props.display_rank=rank;props.display_code=grade+rank;
       const main=grade==='A'?'#42ff83':grade==='B'?'#ffc12f':'#ff8a2d';
@@ -36277,9 +36412,10 @@ body{display:block!important}
         canopy16174(sg,plantPts,-uphill,swales*97+rank*13,zoom,grade);
       }else{
         const regionalZoom=Number(map?.getZoom?.()||6),regionalScale=regionalZoom<7?0.46:(regionalZoom<8?0.62:(regionalZoom<9?0.78:1)),casing=(grade==='A'?15:grade==='B'?12:9)*regionalScale,core=(grade==='A'?9.2:grade==='B'?7.2:5.2)*regionalScale;
-        addPath(sg,pts,{stroke:'rgba(8,18,13,.96)','stroke-width':String(casing),'stroke-linecap':'round','stroke-linejoin':'round'});
-        addPath(sg,pts,{class:'earthline-swale-core-16168','data-swale-index':String(swales),stroke:main,'stroke-width':String(core),'stroke-linecap':'round','stroke-linejoin':'round',filter:'url(#elGlow16020)'});
-        addPath(sg,pts,{stroke:light,'stroke-width':String((grade==='A'?1.8:1.2)*regionalScale),'stroke-linecap':'round','stroke-linejoin':'round','stroke-dasharray':grade==='C'?'6 9':'10 7'});
+        const projectedPath=pts.map((p,i)=>(i?'L ':'M ')+p.x.toFixed(4)+' '+p.y.toFixed(4)).join(' ');
+        addPath(sg,pts,{d:projectedPath,stroke:'rgba(8,18,13,.96)','stroke-width':String(casing),'stroke-linecap':'round','stroke-linejoin':'round'});
+        addPath(sg,pts,{d:projectedPath,class:'earthline-swale-core-16168','data-swale-index':String(swales),stroke:main,'stroke-width':String(core),'stroke-linecap':'round','stroke-linejoin':'round',filter:'url(#elGlow16020)'});
+        addPath(sg,pts,{d:projectedPath,stroke:light,'stroke-width':String((grade==='A'?1.8:1.2)*regionalScale),'stroke-linecap':'round','stroke-linejoin':'round','stroke-dasharray':grade==='C'?'6 9':'10 7'});
       }
       gradeCounts[grade]=(gradeCounts[grade]||0)+1;
       const shouldLabel=grade==='A'||(grade==='B'&&gradeCounts.B<=8);
@@ -38428,7 +38564,7 @@ html[data-earthline-analysis-tier="property"] #earthlineDiagramLegend16080{displ
   }
   function isVermontRequest(q,loc){const text=(String(q||'')+' '+String(loc&&loc.label||'')+' '+String(loc&&loc.extentClass||'')).toLowerCase();return /\bvermont\b|\bvt\b/.test(text);}
   function interpolate(a,b,t){return [Number(a[0])+(Number(b[0])-Number(a[0]))*t,Number(a[1])+(Number(b[1])-Number(a[1]))*t];}
-  function boundaryPoint(a,b,g,aInside){let lo=0,hi=1;for(let i=0;i<24;i++){const mid=(lo+hi)/2,v=inGeometry(interpolate(a,b,mid),g);if(v===aInside)lo=mid;else hi=mid;}return interpolate(a,b,(lo+hi)/2);}
+  function boundaryPoint(a,b,g,aInside){let lo=0,hi=1;for(let i=0;i<24;i++){const mid=(lo+hi)/2,v=inGeometry(interpolate(a,b,mid),g);if(v===aInside)lo=mid;else hi=mid;}return interpolate(a,b,aInside?lo:hi);}
   function clipLine(coords,g){
     const raw=(coords||[]).filter(finitePoint);if(raw.length<2)return [];
     const pts=[raw[0]];for(let i=1;i<raw.length;i++){const a=raw[i-1],b=raw[i],steps=Math.max(1,Math.ceil(Math.max(Math.abs(Number(b[0])-Number(a[0])),Math.abs(Number(b[1])-Number(a[1])))/.01));for(let k=1;k<=steps;k++)pts.push(interpolate(a,b,k/steps));}
@@ -38487,7 +38623,9 @@ html[data-earthline-analysis-tier="property"] #earthlineDiagramLegend16080{displ
         }
       }
     }
-    const after={contours:contours.features.length,flows:flows.features.length,swales:swales.features.length},audit={build:BUILD,tier:focusMode?'focus':'regional',source:SERVICE,runToken:payload.runToken||null,query:String(payload.query||''),before,after,removed:{contours:Math.max(0,before.contours-after.contours),flows:Math.max(0,before.flows-after.flows),swales:Math.max(0,before.swales-after.swales)},rule:certifiedInterior?'official VCGI polygon; complete analysis rectangle certified interior; no per-feature clip required':'official VCGI polygon; exact per-feature boundary clip with indexed point-in-ring lookup',interiorCertificate16317:certifiedInterior,reusedPreviewSwales16318,at:new Date().toISOString()};
+    const outsideAfterClip=focusMode?null:Object.fromEntries(Object.entries({contours,flows,swales}).map(([key,fc])=>[key,fc.features.reduce((n,f)=>n+(f.geometry.type==='Point'?[f.geometry.coordinates]:f.geometry.coordinates).filter(p=>!inGeometry(p,g)).length,0)]));
+    if(outsideAfterClip&&Object.values(outsideAfterClip).some(n=>n!==0))return {ok:false,message:'Vermont boundary containment invariant failed',audit:{runToken:payload.runToken||null,outsideAfterClip}};
+    const after={contours:contours.features.length,flows:flows.features.length,swales:swales.features.length},audit={outsideAfterClip,build:BUILD,tier:focusMode?'focus':'regional',source:SERVICE,runToken:payload.runToken||null,query:String(payload.query||''),before,after,removed:{contours:Math.max(0,before.contours-after.contours),flows:Math.max(0,before.flows-after.flows),swales:Math.max(0,before.swales-after.swales)},rule:certifiedInterior?'official VCGI polygon; complete analysis rectangle certified interior; no per-feature clip required':'official VCGI polygon; exact per-feature boundary clip with indexed point-in-ring lookup',interiorCertificate16317:certifiedInterior,reusedPreviewSwales16318,at:new Date().toISOString()};
     const clipRow16318={build:'EARTHLINE 16318',runToken:payload.runToken||null,kind:(before.contours||before.flows)?'full':'preview',certifiedInterior,reusedPreviewSwales:reusedPreviewSwales16318,elapsedMs:Math.round(performance.now()-clipStarted16317),before,after,ringIndex:{ringsBuilt:ringIndexStats16318.ringsBuilt,segmentsIndexed:ringIndexStats16318.segmentsIndexed,pointTests:ringIndexStats16318.pointTests,candidateSegments:ringIndexStats16318.candidateSegments},at:new Date().toISOString()};
     const clipAudit16318=window.EARTHLINE_VERMONT_CLIP_PERFORMANCE_16318;
     if(!clipAudit16318||clipAudit16318.runToken!==String(payload.runToken||'')){
@@ -38811,7 +38949,7 @@ function regionalSummary(){try{return window.earthlineRegional15778&&window.eart
 function currentScore(){const m=model(),rs=regionalSummary(),d=displayed(),t=tier(),regional=/^(regional|region|statewide)$/.test(t);let v=NaN;if(regional&&d&&d.recharge&&d.recharge.score!=null&&Number.isFinite(Number(d.recharge.score)))v=Number(d.recharge.score);else if(regional&&rs&&rs.rechargeScore!=null&&Number.isFinite(Number(rs.rechargeScore)))v=Number(rs.rechargeScore);else if(!regional&&m&&m.rechargeStats)v=Number(m.rechargeStats.modeledPotentialPct);return clamp(v)}
 function currentRain(){const m=model(),rs=regionalSummary(),d=displayed(),t=tier(),regional=/^(regional|region|statewide)$/.test(t);const v=Number(regional&&d&&d.recharge&&Number.isFinite(Number(d.recharge.rainfallIn))?d.recharge.rainfallIn:(regional&&rs&&Number.isFinite(Number(rs.precipIn))?rs.precipIn:(m&&m.loc&&m.loc.precipIn)));return Number.isFinite(v)&&v>0?v:null}
 function band(v){if(v==null)return 'Not calculated';if(v>=85)return 'Very high';if(v>=55)return 'High';if(v>=35)return 'Moderate';return 'Low'}
-function ensureLanguage(){const rail=document.getElementById('earthlineRail16188');if(!rail)return null;let wrap=document.getElementById('earthlineLanguageWrap16488');if(wrap){if(wrap.parentElement!==rail)rail.appendChild(wrap);const existing=wrap.querySelector('#earthlineLanguage16488');if(existing&&!existing.querySelector('option[value="vi"]')){const opt=document.createElement('option');opt.value='vi';opt.textContent='Việt';existing.appendChild(opt)}if(existing&&!existing.querySelector('option[value="es"]')){const opt=document.createElement('option');opt.value='es';opt.textContent='Español';existing.appendChild(opt)}if(existing&&existing.dataset.earthlineLanguageBound16871!=='1'){existing.dataset.earthlineLanguageBound16871='1';const sync16871=()=>{const value=['en','th','vi','es'].includes(existing.value)?existing.value:'en';try{localStorage.setItem('earthlineLanguage16488',value)}catch(_){}applyLanguage(value)};existing.addEventListener('change',sync16871);let saved16871='en';try{saved16871=localStorage.getItem('earthlineLanguage16488')||existing.value||'en'}catch(_){saved16871=existing.value||'en'}if(!['en','th','vi','es'].includes(saved16871))saved16871='en';existing.value=saved16871;applyLanguage(saved16871)}return wrap}wrap=document.createElement('label');wrap.id='earthlineLanguageWrap16488';wrap.innerHTML='<span id="earthlineLanguageLabel16488">Language</span><select id="earthlineLanguage16488" aria-label="Language"><option value="en">English</option><option value="th">ไทย</option><option value="vi">Việt</option><option value="es">Español</option></select>';const data=document.getElementById('earthlineRailData16488'),menu=document.getElementById('earthlineRailMenu16188');if(data&&data.nextSibling)rail.insertBefore(wrap,data.nextSibling);else if(data)rail.appendChild(wrap);else if(menu&&menu.nextSibling)rail.insertBefore(wrap,menu.nextSibling);else rail.appendChild(wrap);const sel=wrap.querySelector('select');let saved='en';try{saved=localStorage.getItem('earthlineLanguage16488')||'en'}catch(_){}if(!['en','th','vi','es'].includes(saved))saved='en';sel.value=saved;applyLanguage(saved);sel.addEventListener('change',()=>{const value=['en','th','vi','es'].includes(sel.value)?sel.value:'en';try{localStorage.setItem('earthlineLanguage16488',value)}catch(_){}applyLanguage(value)});return wrap}
+function ensureLanguage(){const wrap=document.getElementById('earthlineLanguageWrap16488');if(wrap)wrap.remove();return null}
 function earthlineApplyUiLanguage16871(next){const D={en:{search:'Search',property:'Property Modelling',report:'Bioswale Impact Report',status:'Status',results:'Results',swales:'Swales Explained',process:'The Earthline Process',contact:'CONTACT',placeholder:'Search a location'},es:{search:'Buscar',property:'Modelado de propiedad',report:'Informe de impacto de bioswales',status:'Estado',results:'Resultados',swales:'Bioswales explicados',process:'El proceso Earthline',contact:'CONTACTO',placeholder:'Buscar una ubicación'},vi:{search:'Tìm kiếm',property:'Mô hình hóa khu đất',report:'Báo cáo tác động rãnh sinh học',status:'Trạng thái',results:'Kết quả',swales:'Giải thích rãnh sinh học',process:'Quy trình Earthline',contact:'LIÊN HỆ',placeholder:'Tìm kiếm địa điểm'},th:{search:'ค้นหา',property:'การจำลองพื้นที่',report:'รายงานผลกระทบร่องชีวภาพ',status:'สถานะ',results:'ผลลัพธ์',swales:'อธิบายร่องชีวภาพ',process:'กระบวนการ Earthline',contact:'ติดต่อ',placeholder:'ค้นหาสถานที่'}};const d=D[next]||D.en;const set=(q,v)=>{const e=document.querySelector(q);if(e)e.textContent=v};set('#earthlineSearchSection16188 .el-panel-label-16188',d.search);set('#earthlinePropertySection16188 .el-panel-label-16188',d.property);set('#earthlineReportSection16188 .el-panel-label-16188',d.report);set('#earthlineStatusSection16188 .el-panel-label-16188',d.status);set('#earthlineResultsSection16188 .el-panel-label-16188',d.results);const links=document.querySelectorAll('#earthlineHamburgerMenu16233 a');if(links[0]){const s=links[0].querySelector('span:last-child');if(s)s.textContent=d.swales}if(links[1]){const s=links[1].querySelector('span:last-child');if(s)s.textContent=d.process}set('#earthlineRailContact16512 .earthline-contact-label-16512',d.contact);const input=document.getElementById('searchInput');if(input)input.placeholder=d.placeholder;const b=document.getElementById('earthlineDeclareProperty16169'),span=b&&b.querySelector('span:last-child');if(span&&b.dataset.busy!=='1'&&typeof window.earthlinePropertyTargetMarkup16871==='function')span.innerHTML=window.earthlinePropertyTargetMarkup16871(window.EARTHLINE_PROPERTY_TARGET_16201);document.documentElement.dataset.earthlineLanguageApplied16871=next}function applyLanguage(value){const next=['en','th','vi','es'].includes(value)?value:'en';document.documentElement.lang=next;const label=document.getElementById('earthlineLanguageLabel16488');if(label)label.textContent=next==='th'?'ภาษา':next==='vi'?'Ngôn ngữ':next==='es'?'Idioma':'Language';window.EARTHLINE_LANGUAGE_16488=next;earthlineApplyUiLanguage16871(next)}
 function ensureGauge(){const host=document.getElementById('earthlinePanelBrand16201'),mantra=host&&host.querySelector('.earthline-mantra-header'),p=mantra&&mantra.querySelector('.mantra-primary');if(!p)return null;if(p.dataset.earthlineGauge16488!=='1'){p.dataset.earthlineGauge16488='1';p.className='mantra-primary earthline-recharge-header-16488';p.innerHTML='<div class="earthline-engine-copy-16488"><div class="earthline-engine-sentence-16488">Earthline is a free, community-focused tool that helps communities plan for their water security future.</div><div class="earthline-professional-note-16488">All sites need to be verified by a professional landscape expert.</div></div><div class="earthline-recharge-gauge-wrap-16488"><div class="earthline-recharge-nautical-rim-16488"><div class="earthline-recharge-gauge-ring-16488" style="--earthline-recharge-pct:0;--earthline-recharge-fill:0" role="img" aria-label="Recharge Suitability not yet calculated"><span id="earthlineRechargePotentialValue16488">—%</span></div></div><div class="earthline-recharge-gauge-label-16488">Recharge Suitability</div><div class="earthline-rainfall-label-16488">Average yearly rainfall:</div><div class="earthline-rainfall-value-16488" id="earthlineAverageRainfall16488">—</div></div>'}syncGauge();return p}
 function syncGauge(){const p=document.querySelector('#earthlinePanelBrand16201 .mantra-primary[data-earthline-gauge16488="1"]')||document.querySelector('#earthlinePanelBrand16201 .mantra-primary[data-earthline-gauge16488]');if(!p)return false;const score=currentScore(),q=score==null?null:Math.round(score),rain=currentRain(),value=p.querySelector('#earthlineRechargePotentialValue16488'),ring=p.querySelector('.earthline-recharge-gauge-ring-16488'),rainEl=p.querySelector('#earthlineAverageRainfall16488');if(value)value.textContent=q==null?'—':String(q);if(ring){ring.style.setProperty('--earthline-recharge-pct',q==null?0:q);ring.style.setProperty('--earthline-recharge-fill',(q==null?0:q)*0.75);ring.setAttribute('aria-label',q==null?'Recharge Potential not yet calculated':'Recharge Suitability '+q+' out of 100')}if(rainEl){
