@@ -1,0 +1,45 @@
+name: Rhode Island public aquifer source verification
+on:
+  pull_request:
+    branches: [pages-live]
+    paths: ['.github/workflows/earthline-ri-source-audit.yml']
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read official RI public groundwater geometry
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, urllib.parse, math
+          item='45c9590c5c1841198e8895026ba3d108'
+          def get(u):
+              req=urllib.request.Request(u,headers={'User-Agent':'Earthline Hydrology Tool official public-data verification'})
+              with urllib.request.urlopen(req,timeout=10) as f:return json.load(f)
+          urls=['https://risegis.ri.gov/hosting/rest/services/ridem/Groundwater/MapServer/4']
+          try:
+              j=get('https://www.arcgis.com/sharing/rest/content/items/'+item+'?f=json')
+              if j.get('url'):urls.insert(0,j['url'].rstrip('/')+('' if j['url'].rstrip('/').split('/')[-1].isdigit() else '/0'))
+              print('SOURCE_ITEM',json.dumps({k:j.get(k) for k in ['title','owner','url','access','licenseInfo']},ensure_ascii=True))
+          except Exception as e: print('ITEM_ERROR',repr(e))
+          for url in urls:
+              try:
+                  p=urllib.parse.urlencode(dict(where='1=1',outFields='Name',returnGeometry='true',outSR='4326',f='geojson',maxAllowableOffset='0.0003',geometryPrecision='6'))
+                  data=get(url+'/query?'+p)
+                  fs=data.get('features',[])
+                  if not fs: raise ValueError(str(data)[:500])
+                  def points(v):
+                      if isinstance(v,list) and len(v)>=2 and isinstance(v[0],(int,float)) and isinstance(v[1],(int,float)):yield v[:2]
+                      elif isinstance(v,list):
+                          for x in v:yield from points(x)
+                  for f in fs:
+                      if f.get('geometry',{}).get('type') not in ['Polygon','MultiPolygon']:raise ValueError('not a polygon')
+                      for x,y in points(f['geometry']['coordinates']):
+                          if not(-72.1<=x<=-71.0 and 41.0<=y<=42.2):raise ValueError('outside Rhode Island envelope')
+                  print('EARTHLINE_RI_SOURCE='+json.dumps(dict(url=url,source='Rhode Island Department of Environmental Management / RIGIS',count=len(fs),geojson=data),separators=(',',':'),ensure_ascii=True))
+                  break
+              except Exception as e:print('QUERY_ERROR',url,repr(e))
+          else: raise SystemExit('No validated RI reservoir geometry from public official services')
+          PY
