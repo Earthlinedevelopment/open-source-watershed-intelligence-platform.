@@ -66,7 +66,7 @@ async function region(query){
    const u=window.EARTHLINE_CORRIDOR_PUBLICATION_AUDIT_16167||null;
    const pkg=window.EARTHLINE_LAST_ATOMIC_STATE_PACKAGE_16556||null;
    const a=window.EARTHLINE_LAND_VALIDITY_FLOW_AUDIT_16584||null;
-   const b=window.EARTHLINE_REGIONAL_JURISDICTION_BOUNDARY_AUDIT_16539||null;
+   const b=[window.EARTHLINE_REGIONAL_JURISDICTION_BOUNDARY_AUDIT_16539,window.EARTHLINE_VERMONT_PRODUCT_BOUNDARY_AUDIT_16178].find(x=>x?.runToken===p?.runToken&&x?.outsideAfterClip)||null;
    let fc=null;
    try{
      const map=(typeof earthlineMap!=='undefined'&&earthlineMap)||window.earthlineMap;

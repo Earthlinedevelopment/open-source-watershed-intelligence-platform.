@@ -30296,6 +30296,60 @@ body { overflow-x:hidden!important; }
     return {type:'FeatureCollection',features};
   }
   async function earthlineCooperativeYield16661(){if(globalThis.scheduler&&typeof globalThis.scheduler.yield==='function')return globalThis.scheduler.yield();return new Promise(r=>setTimeout(r,0));}
+  /* Regional screening corridors are bounded geographic samples of modeled contour
+     geometry, not engineered alignments. Walk the actual nearest-DEM-cell intervals,
+     retain contiguous qualifying land/flow/slope evidence, and limit along-line
+     length to 4 km independently of the regional DEM pixel size. */
+  function regionalCorridorDistance20261230(a,b){
+    const r=Math.PI/180,p=a[1]*r,q=b[1]*r,dp=q-p,dl=(b[0]-a[0])*r;
+    return 12742017.6*Math.asin(Math.min(1,Math.sqrt(Math.sin(dp/2)**2+Math.cos(p)*Math.cos(q)*Math.sin(dl/2)**2)));
+  }
+  function regionalCorridorLength20261230(coords){
+    let d=0;for(let i=1;i<coords.length;i++)d+=regionalCorridorDistance20261230(coords[i-1],coords[i]);return d;
+  }
+  function regionalCorridor20261230(hy,coords,channel,minSlope){
+    const runs=[];let active=null,travel=0;
+    const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+    const close=()=>{if(active&&active.length>0)runs.push(active);active=null;};
+    for(let j=1;j<coords.length;j++){
+      const a=coords[j-1],b=coords[j],ga=llGrid(hy,a),gb=llGrid(hy,b),cuts=[0,1];
+      const edges=(u,v)=>{if(u===v)return;for(let k=Math.ceil(Math.min(u,v)-.5);k+.5<Math.max(u,v);k++){const t=(k+.5-u)/(v-u);if(t>0&&t<1)cuts.push(t);}};
+      edges(ga.x,gb.x);edges(ga.y,gb.y);cuts.sort((u,v)=>u-v);
+      for(let i=1;i<cuts.length;i++){
+        const t0=cuts[i-1],t1=cuts[i];if(t1-t0<1e-10)continue;
+        const p=lerp(a,b,t0),q=lerp(a,b,t1),d=regionalCorridorDistance20261230(p,q);
+        if(!Number.isFinite(d)||d<.001)continue;
+        const t=(t0+t1)/2,x=Math.round(ga.x+(gb.x-ga.x)*t),y=Math.round(ga.y+(gb.y-ga.y)*t),k=y*hy.w+x;
+        const slope=hy.slope[k],acc=hy.acc[k],valid=(!hy.validityMask16584||hy.validityMask16584[k]===1)&&Number.isFinite(slope)&&slope>=minSlope&&slope<=4&&Number.isFinite(acc)&&acc<channel;
+        if(valid){
+          // Stay infinitesimally within the observed cell at its boundaries.
+          const pin=lerp(a,b,t0+(t1-t0)*1e-7),qin=lerp(a,b,t1-(t1-t0)*1e-7);
+          if(!active)active={pieces:[],length:0,start:travel};
+          active.pieces.push({a:pin,b:qin,d:regionalCorridorDistance20261230(pin,qin),slope,acc});
+          active.length+=d;
+        }else close();
+        travel+=d;
+      }
+    }
+    close();if(!runs.length)return null;
+    runs.sort((a,b)=>Math.min(3995,b.length)-Math.min(3995,a.length)||Math.abs(a.start+a.length/2-travel/2)-Math.abs(b.start+b.length/2-travel/2));
+    const run=runs[0],total=run.pieces.reduce((n,p)=>n+p.d,0),span=Math.min(3995,total),start=(total-span)/2,end=start+span;
+    if(!Number.isFinite(span)||span<1)return null;
+    const segment=[];let offset=0,weightedSlope=0,weightedAcc=0,maxSlope=0,maxAcc=0,weight=0;
+    const push=p=>{const last=segment[segment.length-1];if(!last||regionalCorridorDistance20261230(last,p)>.0001)segment.push(p);};
+    for(const part of run.pieces){
+      const next=offset+part.d,lo=Math.max(start,offset),hi=Math.min(end,next);
+      if(hi>lo&&part.d>0){
+        push(lerp(part.a,part.b,(lo-offset)/part.d));push(lerp(part.a,part.b,(hi-offset)/part.d));
+        const w=hi-lo;weight+=w;weightedSlope+=part.slope*w;weightedAcc+=part.acc*w;maxSlope=Math.max(maxSlope,part.slope);maxAcc=Math.max(maxAcc,part.acc);
+      }
+      offset=next;
+    }
+    if(segment.length<2||!weight||regionalCorridorLength20261230(segment)>4000)return null;
+    if(segment.length===2)segment.splice(1,0,lerp(segment[0],segment[1],.5));
+    const g=llGrid(hy,segment[Math.floor((segment.length-1)/2)]);
+    return {segment,x:Math.round(g.x),y:Math.round(g.y),slope:maxSlope,meanSlope:weightedSlope/weight,acc:weightedAcc/weight,maxAcc};
+  }
   async function makeSwales(hy,contours,focusMode=false,jurisdictionGeometry16539=null,supplementalCandidates16702=null){
     const lines=(contours&&contours.features||[]).filter(f=>f&&f.properties&&f.properties.feature_type==='contour'&&f.geometry&&f.geometry.type==='LineString');
     const channel=percentile(hy.acc,.972),accLow=percentile(hy.acc,.22),accMid=percentile(hy.acc,.72),accHigh=percentile(hy.acc,.91),candidates=[];
@@ -30320,10 +30374,17 @@ body { overflow-x:hidden!important; }
         }
       }
       if(linePx16632<minLinePx16632)return null;
+      if(!focusMode){
+        const sample=regionalCorridor20261230(hy,segment,channel,relaxed?.05:.20);
+        if(!sample)return null;
+        const slopeScore=Math.max(0,1-Math.abs(sample.meanSlope-3.4)/(relaxed?12:7.5));
+        const meanAcc=sample.acc,flowScore=meanAcc<=accLow?.18:meanAcc<=accMid?.18+.70*(meanAcc-accLow)/Math.max(1,accMid-accLow):Math.max(.18,.88-.48*(meanAcc-accMid)/Math.max(1,accHigh-accMid));
+        return {...sample,score:slopeScore*.56+flowScore*.28+Math.min(1,linePx16632/85)*.16,confidence:relaxed?'screening':'preferred',minLinePx16632};
+      }
       const stride=Math.max(1,Math.floor(segment.length/22));let valid=0,sumSlope=0,sumAcc=0,maxAcc=0,anchor=null;
       for(let k=1;k<segment.length-1;k+=stride){
         const g=llGrid(hy,segment[k]),x=Math.max(1,Math.min(hy.w-2,Math.round(g.x))),y=Math.max(1,Math.min(hy.h-2,Math.round(g.y))),i=y*hy.w+x;
-        const slope=hy.slope[i],acc=hy.acc[i],minSlope=relaxed?.05:.20,maxSlope=relaxed?(focusMode?18:4):13.5;
+        const slope=hy.slope[i],acc=hy.acc[i],minSlope=relaxed?.05:.20,maxSlope=relaxed?18:13.5;
         if(!Number.isFinite(slope)||slope<minSlope||slope>maxSlope||acc>=channel)continue;
         valid++;sumSlope+=slope;sumAcc+=acc;maxAcc=Math.max(maxAcc,acc);if(!anchor)anchor={x,y};
       }
@@ -30345,12 +30406,9 @@ body { overflow-x:hidden!important; }
         ?window.earthlineClipVermontLine16178(candidate16539&&candidate16539.segment||[],jurisdictionGeometry16539.earthlineVermontGeometry16750)
         :earthlineClipLine16539(candidate16539&&candidate16539.segment||[],jurisdictionGeometry16539);
       if(!runs16539.length){if(candidate16539)jurisdictionScreenCache16592.set(candidate16539,null);return null;}
-      runs16539.sort((a16539,b16539)=>lineLengthPixels(hy,b16539)-lineLengthPixels(hy,a16539));
+      runs16539.sort((a16539,b16539)=>regionalCorridorLength20261230(b16539)-regionalCorridorLength20261230(a16539));
       const segment16539=runs16539[0];
-      const minimumScreenPx16737=candidate16539&&candidate16539.coverageGap16731
-        ?0.75
-        :Math.max(4,Math.min(10,Number(candidate16539&&candidate16539.minLinePx16632)||10));
-      if(!segment16539||segment16539.length<2||lineLengthPixels(hy,segment16539)<minimumScreenPx16737){if(candidate16539)jurisdictionScreenCache16592.set(candidate16539,null);return null;}
+      if(!segment16539||segment16539.length<2||regionalCorridorLength20261230(segment16539)<1){if(candidate16539)jurisdictionScreenCache16592.set(candidate16539,null);return null;}
       const mid16539=segment16539[Math.floor((segment16539.length-1)/2)],grid16539=llGrid(hy,mid16539);
       if(!grid16539||!Number.isFinite(grid16539.x)||!Number.isFinite(grid16539.y)){if(candidate16539)jurisdictionScreenCache16592.set(candidate16539,null);return null;}
       const screenedCandidate16592=Object.assign({},candidate16539,{
@@ -30409,7 +30467,7 @@ body { overflow-x:hidden!important; }
         at:new Date().toISOString()
       };
     }
-    if(!focusMode&&Array.isArray(supplementalCandidates16702)&&supplementalCandidates16702.length)candidates.push(...supplementalCandidates16702);
+    if(!focusMode&&Array.isArray(supplementalCandidates16702)&&supplementalCandidates16702.length)candidates.push(...supplementalCandidates16702.filter(c=>Number.isFinite(c.slope)&&c.slope>=0&&c.slope<=4&&Array.isArray(c.segment)&&c.segment.length>=2&&regionalCorridorLength20261230(c.segment)<=4000));
     const preferredEligibleCount16539=await jurisdictionEligibleCount16539(candidates);
     if(!focusMode||preferredEligibleCount16539<36){
       for(const f of lines){const coords=f.geometry.coordinates;if(coords.length<12)continue;for(const frac of [.28,.56,.82]){const c=sampleSegment(coords,Math.max(3,Math.min(coords.length-4,Math.round((coords.length-1)*frac))),true);if(c)candidates.push(c);}}
@@ -30824,7 +30882,7 @@ body { overflow-x:hidden!important; }
        regional corridor because nearest-cell sampling can vary by more than 5 m.
        Regional corridors remain indicative and carry the audit values, but are
        not silently erased by a property/focus-scale tolerance. */
-    const acceptedChosen=focusMode?auditedCandidates.filter(c=>c.contourAudit16166.valid):auditedCandidates;
+    const acceptedChosen=focusMode?auditedCandidates.filter(c=>c.contourAudit16166.valid):auditedCandidates.filter(c=>Number.isFinite(c.slope)&&c.slope>=0&&c.slope<=4&&regionalCorridorLength20261230(c.segment)<=4000);
     const contourAudit={
       build:'EARTHLINE 16167',tier:focusMode?'focus':'regional',enforced:!!focusMode,
       evaluated:chosen.length,accepted:acceptedChosen.length,rejected:chosen.length-acceptedChosen.length,
@@ -30857,7 +30915,7 @@ body { overflow-x:hidden!important; }
         longitudinal_relief_m:Number.isFinite(relief)?Number(relief.toFixed(2)):null,
         end_to_end_drop_m:Number.isFinite(drop)?Number(drop.toFixed(2)):null,
         label:grade+rank+' — '+gradeLabel+' '+(focusMode?'FOCUS':'REGIONAL')+' BIOSWALE OPPORTUNITY',
-        screening:focusMode?'Earthline focus corridor derived from a modeled contour; longitudinal relief and end-to-end elevation change are each limited to 5 m. Field and bare-earth verification remain required.':'Earthline regional opportunity corridor derived from modeled contour geometry. The 5 m focus tolerance is not enforced against coarse regional DEM cells; a focus or property run is required before placement.'
+        screening:focusMode?'Earthline focus corridor derived from a modeled contour; longitudinal relief and end-to-end elevation change are each limited to 5 m. Field and bare-earth verification remain required.':'Earthline regional opportunity corridor derived from modeled contour geometry; modeled sampled slope is at most 4% and indicative length at most 4 km. The 5 m focus tolerance is not enforced against coarse regional DEM cells; a focus or property run is required before placement.'
       },geometry:{type:'LineString',coordinates:c.segment}});
     }
     const generationAudit={
@@ -38386,7 +38444,7 @@ html[data-earthline-analysis-tier="property"] #earthlineDiagramLegend16080{displ
   }
   function isVermontRequest(q,loc){const text=(String(q||'')+' '+String(loc&&loc.label||'')+' '+String(loc&&loc.extentClass||'')).toLowerCase();return /\bvermont\b|\bvt\b/.test(text);}
   function interpolate(a,b,t){return [Number(a[0])+(Number(b[0])-Number(a[0]))*t,Number(a[1])+(Number(b[1])-Number(a[1]))*t];}
-  function boundaryPoint(a,b,g,aInside){let lo=0,hi=1;for(let i=0;i<24;i++){const mid=(lo+hi)/2,v=inGeometry(interpolate(a,b,mid),g);if(v===aInside)lo=mid;else hi=mid;}return interpolate(a,b,(lo+hi)/2);}
+  function boundaryPoint(a,b,g,aInside){let lo=0,hi=1;for(let i=0;i<24;i++){const mid=(lo+hi)/2,v=inGeometry(interpolate(a,b,mid),g);if(v===aInside)lo=mid;else hi=mid;}return interpolate(a,b,aInside?lo:hi);}
   function clipLine(coords,g){
     const raw=(coords||[]).filter(finitePoint);if(raw.length<2)return [];
     const pts=[raw[0]];for(let i=1;i<raw.length;i++){const a=raw[i-1],b=raw[i],steps=Math.max(1,Math.ceil(Math.max(Math.abs(Number(b[0])-Number(a[0])),Math.abs(Number(b[1])-Number(a[1])))/.01));for(let k=1;k<=steps;k++)pts.push(interpolate(a,b,k/steps));}
@@ -38445,7 +38503,9 @@ html[data-earthline-analysis-tier="property"] #earthlineDiagramLegend16080{displ
         }
       }
     }
-    const after={contours:contours.features.length,flows:flows.features.length,swales:swales.features.length},audit={build:BUILD,tier:focusMode?'focus':'regional',source:SERVICE,runToken:payload.runToken||null,query:String(payload.query||''),before,after,removed:{contours:Math.max(0,before.contours-after.contours),flows:Math.max(0,before.flows-after.flows),swales:Math.max(0,before.swales-after.swales)},rule:certifiedInterior?'official VCGI polygon; complete analysis rectangle certified interior; no per-feature clip required':'official VCGI polygon; exact per-feature boundary clip with indexed point-in-ring lookup',interiorCertificate16317:certifiedInterior,reusedPreviewSwales16318,at:new Date().toISOString()};
+    const outsideAfterClip=focusMode?null:Object.fromEntries(Object.entries({contours,flows,swales}).map(([key,fc])=>[key,fc.features.reduce((n,f)=>n+(f.geometry.type==='Point'?[f.geometry.coordinates]:f.geometry.coordinates).filter(p=>!inGeometry(p,g)).length,0)]));
+    if(outsideAfterClip&&Object.values(outsideAfterClip).some(n=>n!==0))return {ok:false,message:'Vermont boundary containment invariant failed',audit:{runToken:payload.runToken||null,outsideAfterClip}};
+    const after={contours:contours.features.length,flows:flows.features.length,swales:swales.features.length},audit={outsideAfterClip,build:BUILD,tier:focusMode?'focus':'regional',source:SERVICE,runToken:payload.runToken||null,query:String(payload.query||''),before,after,removed:{contours:Math.max(0,before.contours-after.contours),flows:Math.max(0,before.flows-after.flows),swales:Math.max(0,before.swales-after.swales)},rule:certifiedInterior?'official VCGI polygon; complete analysis rectangle certified interior; no per-feature clip required':'official VCGI polygon; exact per-feature boundary clip with indexed point-in-ring lookup',interiorCertificate16317:certifiedInterior,reusedPreviewSwales16318,at:new Date().toISOString()};
     const clipRow16318={build:'EARTHLINE 16318',runToken:payload.runToken||null,kind:(before.contours||before.flows)?'full':'preview',certifiedInterior,reusedPreviewSwales:reusedPreviewSwales16318,elapsedMs:Math.round(performance.now()-clipStarted16317),before,after,ringIndex:{ringsBuilt:ringIndexStats16318.ringsBuilt,segmentsIndexed:ringIndexStats16318.segmentsIndexed,pointTests:ringIndexStats16318.pointTests,candidateSegments:ringIndexStats16318.candidateSegments},at:new Date().toISOString()};
     const clipAudit16318=window.EARTHLINE_VERMONT_CLIP_PERFORMANCE_16318;
     if(!clipAudit16318||clipAudit16318.runToken!==String(payload.runToken||'')){
