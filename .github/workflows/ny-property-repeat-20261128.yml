@@ -18,6 +18,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify exact deployed checkout before public browser test
+        run: |
+          set -euo pipefail
+          expected=$(sha256sum index.html | cut -d' ' -f1)
+          for i in $(seq 1 24); do
+            status=$(curl -Ls --max-time 20 -H 'Cache-Control: no-cache' -o /tmp/earthline_live.html -w '%{http_code}' "https://earthlinedevelopment.org/?earthline_sha=${GITHUB_SHA}_${i}" || true)
+            actual=$(sha256sum /tmp/earthline_live.html 2>/dev/null | cut -d' ' -f1 || true)
+            if [ "$status" = "200" ] && [ "$actual" = "$expected" ]; then
+              echo "Public origin serves exact checkout SHA256: $expected"
+              exit 0
+            fi
+            echo "Waiting for exact Pages deployment (HTTP $status, attempt $i)"
+            sleep 10
+          done
+          echo 'FAIL CLOSED: Public homepage does not match exact checkout'
+          exit 1
       - name: Install browser for exact parcel
         run: |
           npm install --no-save playwright
