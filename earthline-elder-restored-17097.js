@@ -660,11 +660,14 @@
         publishPropertyProvisional17389(b,runIdentity);
       }
       let dynamic=await dynamicPropertyEvidence(true); /* EARTHLINE_ELDER_GOVERNED_COMPUTE_17211 */
-      /* Retry exactly once after a genuine worker error, for this same Property.
-         Rejected network/COG requests have already been removed from the worker
-         flight cache. Never retry a superseded target or alter Elder science. */
-      if(!dynamic&&state.dynamic.error&&elderTierM94()==='property'&&
-         propertyRunIdentity17166(propertyBounds17166())===runIdentity){
+      /* Retry transient worker/source failures with bounded backoff, solely for
+         the same active parcel. A repeated transport failure is still explicitly
+         unavailable; never publish an unsupported zero or a previous parcel. */
+      for(const delay of [400,1100]){
+        if(dynamic||!state.dynamic.error||elderTierM94()!=='property'||
+           propertyRunIdentity17166(propertyBounds17166())!==runIdentity)break;
+        await new Promise(resolve=>setTimeout(resolve,delay));
+        if(elderTierM94()!=='property'||propertyRunIdentity17166(propertyBounds17166())!==runIdentity)return null;
         dynamic=await dynamicPropertyEvidence(true);
       }
       if(!dynamic&&elderTierM94()==='property'&&propertyRunIdentity17166(propertyBounds17166())===runIdentity){

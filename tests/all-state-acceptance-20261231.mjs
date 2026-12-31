@@ -151,7 +151,8 @@ async function region(query){
    }
    await page.screenshot({path:artifacts+'/'+slug+'-property.png'}).catch(()=>{});
  }
- const combined={...row,regionalPass:row.pass,property,propertyPass:property.pass,pass:row.pass&&property.pass};
+ const contextPass=Number(context?.basinCount)>0&&Number(context?.aquiferCount)>0&&!context?.failures?.length;
+ const combined={...row,regionalPass:row.pass,contextPass,property,propertyPass:property.pass,pass:row.pass&&property.pass&&contextPass};
  rows.push(combined);console.log('EARTHLINE_STATE_FULL '+JSON.stringify(combined));
  await ctx.close();
 }
@@ -216,7 +217,7 @@ for(const q of cases){
  try{await region(q)}catch(e){rows.push({query:q,device,sha256,pass:false,regionalPass:false,propertyPass:false,error:String(e)});console.log('EARTHLINE_STATE_FULL '+JSON.stringify(rows.at(-1)));}
 }
 await browser.close();
-const result={sha256,device,live,shard,commit:process.env.GITHUB_SHA||null,rows,total:rows.length,regionalPassed:rows.filter(r=>r.regionalPass).length,propertyPassed:rows.filter(r=>r.propertyPass).length,failed:rows.filter(r=>!r.pass).map(r=>r.query)};
+const result={sha256,device,live,shard,commit:process.env.GITHUB_SHA||null,rows,total:rows.length,regionalPassed:rows.filter(r=>r.regionalPass).length,propertyPassed:rows.filter(r=>r.propertyPass).length,contextPassed:rows.filter(r=>r.contextPass).length,failed:rows.filter(r=>!r.pass).map(r=>r.query)};
 writeFileSync(artifacts+'/results.json',JSON.stringify(result,null,2));
-console.log('EARTHLINE_STATE_FULL_SUMMARY '+JSON.stringify({sha256,device,live,shard,total:result.total,regionalPassed:result.regionalPassed,propertyPassed:result.propertyPassed,failed:result.failed}));
+console.log('EARTHLINE_STATE_FULL_SUMMARY '+JSON.stringify({sha256,device,live,shard,total:result.total,regionalPassed:result.regionalPassed,propertyPassed:result.propertyPassed,contextPassed:result.contextPassed,failed:result.failed}));
 if(result.failed.length||rows.length!==cases.length)process.exitCode=1;
