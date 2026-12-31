@@ -10366,10 +10366,10 @@ function earthlineCountMask15843(mask15843){
 /* Exact-frame source evidence. A repeated Property inside the same tab may reuse
    a complete mapped-source observation for 120 seconds; it never reuses a
    prescription, never claims authoritative clearance, and never crosses frames.
-   Vermont's authoritative source path is deliberately excluded. */
+   Vermont reuses only exact-frame woodland after source readiness; its authority mask is acquired independently on every run. */
 const earthlinePropertySourceObservations20261230=new Map();
 function earthlinePropertySourceKey20261230(){
-  if(M.propertyJurisdiction16516?.mode!=="portable-non-vermont"||
+  if(!["portable-non-vermont","vermont-authoritative"].includes(M.propertyJurisdiction16516?.mode)||
      !M.propertyJurisdiction16516.boundaryKey||!M.inP||M.inP.length!==N)return null;
   try{
     const style=earthlineMap.getStyle();
@@ -10378,7 +10378,7 @@ function earthlinePropertySourceKey20261230(){
     if(!sources.length)return null;
     // The analysis grid owns identity. Camera zoom and mutable style serialization
     // do not identify scientific inputs for this exact parcel.
-    return JSON.stringify([earthlinePropertySourceFrame20261230(),earthlineHashBytes15843(M.inP),sources]);
+    return JSON.stringify([M.propertyJurisdiction16516.mode,earthlinePropertySourceFrame20261230(),earthlineHashBytes15843(M.inP),sources]);
   }catch(_){return null;}
 }
 function earthlinePropertySourceFrame20261230(){
@@ -10485,6 +10485,7 @@ function earthlineBuildNoBuildMask(){
   if(sourceObs20261230&&!sourceObs20261230.woodland){
     sourceObs20261230.woodland=woodland.slice();
     sourceObs20261230.woodFeatures=woodFeatures;
+    sourceObs20261230.woodlandReadGeneration=M.searchGen;
   }
   let wooded=0,steep=0;
   for(let i=0;i<N;i++){
@@ -10605,7 +10606,7 @@ function earthlineBuildNoBuildMask(){
     hashAlgorithm:"paired-fnv1a32-v1",
     noBuildStamp:stamp,
     observationFrame:earthlinePropertySourceFrame20261230(),
-    observationWoodlandReused:!!(sourceObs20261230?.woodland&&vectorCoverage15843.observationReused),
+    observationWoodlandReused:!!(sourceObs20261230?.woodland&&sourceObs20261230.woodlandReadGeneration!==M.searchGen),
     woodlandRasterHash:earthlineHashBytes15843(woodland),
     sourceStateFingerprint:sourceStateFingerprint15843,
     scientificInputFingerprint:scientificInputFingerprint15843,
@@ -12318,7 +12319,7 @@ async function directGeocode(q){
     M._propertySourceObservation20261230=null;
     const sourceFrame20261230=earthlinePropertySourceFrame20261230();
     const priorSource20261230=earthlinePropertySourceGet20261230(sourceKey20261230);
-    if(priorSource20261230&&!earthlineIsStale(myGen)){
+    if(priorSource20261230?.vector&&M.propertyJurisdiction16516?.mode==="portable-non-vermont"&&!earthlineIsStale(myGen)){
       M.vectorNoBuildMask=priorSource20261230.vector.slice();
       M.vectorNoBuildCount=priorSource20261230.count;
       M.vectorNoBuildStamp=priorSource20261230.stamp;
@@ -12380,6 +12381,13 @@ async function directGeocode(q){
         readiness=(styleSettled16469&&styleReadiness16469&&styleReadiness16469.ready)
           ?styleReadiness16469
           :{ready:false,status:"vermont-authority-ready",waitedMs:0};
+        // Authority evidence stays independent. Wait for the already-requested
+        // vector tiles before observing woodland; reuse only that exact raster.
+        const woodlandReadiness=priorSource20261230?.woodland?{ready:true}:(styleSettled16469?styleReadiness16469:await styleReadinessPromise16469);
+        if(sourceKey20261230&&woodlandReadiness?.ready&&!earthlineIsStale(myGen)){
+          if(!priorSource20261230)earthlinePropertySourcePut20261230(sourceKey20261230,{at:Date.now(),woodland:null});
+          M._propertySourceObservation20261230={generation:myGen,frame:sourceFrame20261230,key:sourceKey20261230};
+        }
       }else{
         readiness=styleSettled16469?styleReadiness16469:await styleReadinessPromise16469;
       }
@@ -31270,7 +31278,35 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     window.EARTHLINE_OPTIONAL_CONTEXT_CONTAINMENT_16565=Object.assign({},window.EARTHLINE_OPTIONAL_CONTEXT_CONTAINMENT_16565||{}, {[source16565]:audit16565});
     return {type:'FeatureCollection',features:features16565};
   }
+  async function earthlineStateContextPolygons20261231(url,b,runToken,boundary,source,id,kind){
+    const p=new URLSearchParams({where:'1=1',geometry:b.join(','),geometryType:'esriGeometryEnvelope',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:'true',outSR:'4326',maxAllowableOffset:'0.001',geometryPrecision:'5',resultRecordCount:'2000',f:'geojson'});
+    const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),6500);
+    try{
+      const r=await fetch(url+'/query?'+p.toString(),{mode:'cors',cache:'force-cache',signal:ctl.signal});
+      if(!r.ok)throw Error(source+' HTTP '+r.status);
+      const j=await r.json();if(j.error||!Array.isArray(j.features)||!j.features.length)throw Error(j.error?.message||source+' returned no polygons');
+      const geo={type:'FeatureCollection',features:j.features.filter(f=>['Polygon','MultiPolygon'].includes(f.geometry?.type)).map(f=>{
+        const props=f.properties||{},normalized=Object.fromEntries(Object.entries(props).map(([k,v])=>[k.toLowerCase(),v]));
+        return {...f,properties:{...props,source,name:String(normalized.name||normalized.wuname||normalized.system||normalized.island||normalized.reservoir||source),boundary_class:kind}};
+      })};
+      const clipped=await earthlineContainOptionalContext16565(geo,boundary,id,runToken);
+      if(!clipped.features.length||!isCurrentRun(runToken))throw Error(source+' no in-jurisdiction polygon');
+      return clipped;
+    }finally{clearTimeout(timer);}
+  }
   async function loadWatersheds(b,runToken,optionalBoundary16565=null){
+    const code=String(optionalBoundary16565?.code||'').toUpperCase();
+    if(code==='HI'){
+      const source='Hawaii DLNR Commission on Water Resource Management · watershed boundaries';
+      try{
+        let geo=await earthlineStateContextPolygons20261231('https://geodata.hawaii.gov/arcgis/rest/services/FreshWater/MapServer/8',b,runToken,optionalBoundary16565,source,'hawaii-cwrm-watersheds','mapped state watershed boundaries');
+        geo=earthlineBasinDisplayLandSplitMantra38(geo,runToken);
+        if(guardedSetGeo(runToken,map(),IDS.basin,geo,'hawaii-cwrm-watersheds')){
+          window.EARTHLINE_WATERSHED_SOURCE_20261231={runToken,source,features:geo.features.length};
+          return geo.features.length;
+        }return 0;
+      }catch(error){recordRun('source_fallback',runToken,{sourceId:'hawaii-cwrm-watersheds',error:String(error?.message||error)});}
+    }
     const base={where:'1=1',geometry:b.join(','),geometryType:'esriGeometryEnvelope',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'HYBAS_ID,Shape__Area,Shape__Length',returnGeometry:'true',outSR:'4326',resultRecordCount:'2000'};
     const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),7000);
     let geo=null,firstError=null;
@@ -31390,6 +31426,18 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
   async function loadAquifers(b,runToken,optionalBoundary16565=null,location=null){
     if(!isCurrentRun(runToken))return 0;
     const countryCode=String(location?.countryCode||location?.country_code||'').trim().toLowerCase();
+    const stateCode=String(optionalBoundary16565?.code||'').toUpperCase();
+    if(stateCode==='RI'){
+      const source='Rhode Island Department of Environmental Management · groundwater reservoirs';
+      const kind='mapped regional groundwater reservoir extent — not a parcel boundary';
+      try{
+        const geo=await earthlineStateContextPolygons20261231('https://risegis.ri.gov/hosting/rest/services/RIDEM/Groundwater/MapServer/4',b,runToken,optionalBoundary16565,source,'ridem-groundwater-reservoirs',kind);
+        if(!guardedSetGeo(runToken,map(),IDS.aquifer,geo,'ridem-groundwater-reservoirs'))return 0;
+        regionalAquiferSource=source;regionalAquiferBoundaryClass=kind;
+        window.EARTHLINE_REGIONAL_AQUIFER_AUDIT_16126={source,bounds:b,features:geo.features.length,transport:'fetch',boundaryClass:kind,loadedAt:new Date().toISOString()};
+        return geo.features.length;
+      }catch(error){recordRun('source_fallback',runToken,{sourceId:'ridem-groundwater-reservoirs',error:String(error?.message||error)});}
+    }
     if(['nl','nld'].includes(countryCode)||(!countryCode&&/(?:^|-)netherlands(?:-|$)|(?:^|-)nederland(?:-|$)|(?:^|-)holland(?:-|$)/i.test(String(runToken||'')))){
       window.EARTHLINE_NL_SOURCE_OWNER_20261219=String(runToken);
       return loadDutchGroundwater20261218(runToken,b);
@@ -33753,7 +33801,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
       extentClass:loc&&loc.extentClass||'Earthline governed analysis extent',
       recharge:regionalRecharge16492,
       terrain:{source:dem.source||'Open elevation data',tileZoom:dem.z,minM:dem.min,maxM:dem.max,surfaceType:'DSM / surface-elevation screening',detailedPlacementPermitted:false,limitation:'Canopy and buildings may affect slope; property placement requires bare-earth DTM/LiDAR or survey verification.'},
-      watersheds:{source:focusMode?'Inherited from parent regional screening; not re-requested at focus scale':'Temporary HydroBASINS mirror — static official-source pack required',features:Number(context.basinCount||0),status:context.contextComplete?'complete-or-unavailable':'loading independently'},
+      watersheds:{source:focusMode?'Inherited from parent regional screening; not re-requested at focus scale':(window.EARTHLINE_WATERSHED_SOURCE_20261231?.runToken===runToken?window.EARTHLINE_WATERSHED_SOURCE_20261231.source:'Temporary HydroBASINS mirror — static official-source pack required'),features:Number(context.basinCount||0),status:context.contextComplete?'complete-or-unavailable':'loading independently'},
       aquifers:{source:focusMode?'Inherited regional groundwater context; no focus-scale boundary geometry':regionalAquiferSource,boundaryClass:focusMode?'regional context only — not a focus or parcel boundary':regionalAquiferBoundaryClass,features:window.EARTHLINE_NL_SOURCE_OWNER_20261219===String(runToken)?null:Number(context.aquiferCount||0),sourceLayerCount:window.EARTHLINE_NL_SOURCE_OWNER_20261219===String(runToken)?Number(context.aquiferCount||0):null,rasterFallback:false,status:context.contextComplete?(window.EARTHLINE_REGIS_20261219?.runToken===runToken?(window.EARTHLINE_REGIS_20261219.count?'REGIS II model samples available':'No REGIS II sample in view'):'complete-or-unavailable'):'loading independently'},
       hydrogeologicContext:isVermont?{status:'context-only',geometryPublished:focusMode?false:Number(context.aquiferCount||0)>0,statement:focusMode?'Groundwater context is inherited from the parent Vermont regional run; no local aquifer boundary is claimed at focus scale.':(context.contextComplete?(Number(context.aquiferCount||0)?'Regional mapped groundwater context is visible; verify local hydrogeology before design.':'Vermont hydrogeologic context unavailable in this run. No polygon does not mean groundwater is absent.'):'Groundwater context is loading independently and does not block the terrain-derived result.')} :null,
       viewportContext:{acuteGroundwater:{source:'NASA GRACE-FO via NOAA/NCEI',loaded:!!context.graceReady,publicationClass:'visual-context-only',reportPermitted:false},groundwaterStress:{source:'WRI Aqueduct baseline layer',loaded:false,status:'unavailable — legacy raster endpoint does not support cross-origin clients',publicationClass:'visual-context-only',reportPermitted:false}},

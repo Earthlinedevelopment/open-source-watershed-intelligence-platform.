@@ -123,7 +123,7 @@ async function region(query){
  if(row.pass){
    try{
      await page.waitForFunction(()=>window.EARTHLINE_REGIONAL_CONTEXT_16198?.runToken===window.EARTHLINE_REGIONAL_PERFORMANCE_16191?.runToken,null,{timeout:25000,polling:150});
-     context=await page.evaluate(()=>({...window.EARTHLINE_REGIONAL_CONTEXT_16198,containment:window.EARTHLINE_OPTIONAL_CONTEXT_CONTAINMENT_16565||null,aquiferAudit:window.EARTHLINE_REGIONAL_AQUIFER_AUDIT_16126||null}));
+     context=await page.evaluate(()=>({...window.EARTHLINE_REGIONAL_CONTEXT_16198,containment:window.EARTHLINE_OPTIONAL_CONTEXT_CONTAINMENT_16565||null,aquiferAudit:window.EARTHLINE_REGIONAL_AQUIFER_AUDIT_16126||null,watershedAudit:window.EARTHLINE_WATERSHED_SOURCE_20261231||null}));
    }catch(e){context={error:String(e)};}
  }
  row.context=context;
