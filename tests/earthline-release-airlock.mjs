@@ -11,9 +11,14 @@ const ROOT=process.cwd();
 const html=readFileSync(path.join(ROOT,'index.html'));
 const sha256=createHash('sha256').update(html).digest('hex');
 const critical=['Michigan','Vermont','Arizona','New Mexico','Colorado','Texas','California','New York'];
-const extended=['Arkansas','Iowa','Nebraska','Oklahoma','Alaska'];
-const cases=process.env.EARTHLINE_EXTENDED==='1'?critical.concat(extended):critical;
-const ids={Michigan:'us-mi',Arizona:'us-az','New Mexico':'us-nm',Colorado:'us-co',Texas:'us-tx',California:'us-ca',Vermont:'us-vt','New York':'us-ny',Arkansas:'us-ar',Iowa:'us-ia',Nebraska:'us-ne',Oklahoma:'us-ok',Alaska:'us-ak'};
+const ids={"Alabama":"us-al","Alaska":"us-ak","Arizona":"us-az","Arkansas":"us-ar","California":"us-ca","Colorado":"us-co","Connecticut":"us-ct","Delaware":"us-de","Florida":"us-fl","Georgia":"us-ga","Hawaii":"us-hi","Idaho":"us-id","Illinois":"us-il","Indiana":"us-in","Iowa":"us-ia","Kansas":"us-ks","Kentucky":"us-ky","Louisiana":"us-la","Maine":"us-me","Maryland":"us-md","Massachusetts":"us-ma","Michigan":"us-mi","Minnesota":"us-mn","Mississippi":"us-ms","Missouri":"us-mo","Montana":"us-mt","Nebraska":"us-ne","Nevada":"us-nv","New Hampshire":"us-nh","New Jersey":"us-nj","New Mexico":"us-nm","New York":"us-ny","North Carolina":"us-nc","North Dakota":"us-nd","Ohio":"us-oh","Oklahoma":"us-ok","Oregon":"us-or","Pennsylvania":"us-pa","Rhode Island":"us-ri","South Carolina":"us-sc","South Dakota":"us-sd","Tennessee":"us-tn","Texas":"us-tx","Utah":"us-ut","Vermont":"us-vt","Virginia":"us-va","Washington":"us-wa","West Virginia":"us-wv","Wisconsin":"us-wi","Wyoming":"us-wy"};
+const remaining=Object.keys(ids).filter(q=>!critical.includes(q));
+const shard=process.env.EARTHLINE_SHARD;
+const mobile=process.env.EARTHLINE_MOBILE==='1';
+if(shard!==undefined&&(!/^[0-5]$/.test(shard)||mobile))throw Error('Invalid state test shard');
+const cases=mobile?critical.slice(0,2):shard!==undefined?
+ remaining.filter((_,i)=>i%6===Number(shard)):process.env.EARTHLINE_EXTENDED==='1'?critical.concat(remaining):critical;
+if(!cases.length)throw Error('No state test cases');
 mkdirSync('artifacts/release-airlock',{recursive:true});
 const browser=await chromium.launch({headless:true});
 const rows=[];
@@ -24,7 +29,7 @@ function haversine(a,b){
  return 2*R*Math.asin(Math.min(1,Math.sqrt(q)));
 }
 async function pinnedPage(){
- const ctx=await browser.newContext({viewport:{width:1600,height:950}});
+ const ctx=await browser.newContext(mobile?{viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1}:{viewport:{width:1600,height:950}});
  const page=await ctx.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
  await page.route('**/*',async route=>{
@@ -113,7 +118,7 @@ async function region(query){
 }
 for(const q of cases)await region(q);
 await browser.close();
-const result={sha256,commit:process.env.GITHUB_SHA||null,critical:cases,passed:rows.filter(r=>r.pass).length,
+const result={sha256,mobile,shard:shard??null,commit:process.env.GITHUB_SHA||null,critical:cases,passed:rows.filter(r=>r.pass).length,
  failed:rows.filter(r=>!r.pass).map(r=>r.query),rows};
 writeFileSync('artifacts/release-airlock/results.json',JSON.stringify(result,null,2));
 console.log('EARTHLINE_RELEASE_AIRLOCK_SUMMARY '+JSON.stringify({
