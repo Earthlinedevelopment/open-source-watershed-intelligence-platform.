@@ -55,6 +55,8 @@ async function pinnedPage(){
 async function region(query){
  const {ctx,page,errors}=await pinnedPage();let error=null;
  const t=Date.now();
+ const fallbackControl=mobile&&query==='New Mexico';
+ if(fallbackControl)await page.route('https://tigerweb.geo.census.gov/**',r=>r.abort('failed'));
  try{
    const address=BASE+(mobile&&query==='Michigan'?'v2/index.html':'')+'?earthline_state_audit='+encodeURIComponent(query)+'_'+Date.now();
    await page.goto(address,{waitUntil:'domcontentloaded',timeout:45000});
@@ -81,7 +83,7 @@ async function region(query){
      const s=map?.getSource?.('el-live-swales-15970');
      fc=s?._data||s?.serialize?.()?.data||null;
    }catch{}
-   return {profileId:pkg?.profileId||null,coreMs:p?.phaseTotalsMs?.coreTotalMs??null,
+   return {profileId:pkg?.profileId||null,boundarySource:pkg?.boundary?.source||null,fallback:window.EARTHLINE_STATE_BOUNDARY_FALLBACK_20261231||null,coreMs:p?.phaseTotalsMs?.coreTotalMs??null,
      swales:u?.generated??null,sourceFeatures:u?.sourceFeatures??null,
      visible:u?.overlaySwaleLines??null,domPaths:document.querySelectorAll('#earthlineRegionalVectorOverlay16020 [data-layer="swale-opportunities"] > path.earthline-swale-core-16168').length,flowPaths:p?.waterPaths??null,
      unsafe:a?.unsafeSegments??null,outside:b?.outsideAfterClip?.swales??null,
@@ -100,6 +102,7 @@ async function region(query){
  if(error||snap.failure)fails.push('engine failed: '+String(error||snap.failure?.error||JSON.stringify(snap.failure)).slice(0,240));
  if(errors.length)fails.push('uncaught JavaScript error');
  if(snap.tier!=='regional'||snap.profileId!==ids[query])fails.push('wrong run tier/target');
+ if(fallbackControl&&(!/Cartographic Boundary/.test(snap.boundarySource||'')||snap.fallback?.abbr!=='NM'))fails.push('official local Census boundary fallback did not verify');
  if(!Number.isFinite(snap.coreMs)||snap.coreMs>15000)fails.push('core exceeds 15-second ceiling');
  if(!Number.isInteger(snap.swales)||snap.swales<=0||
     snap.swales!==snap.sourceFeatures||snap.swales!==snap.visible||snap.swales!==snap.domPaths||snap.swales!==features.length)
@@ -113,7 +116,7 @@ async function region(query){
  if(!Number.isInteger(snap.outside)||snap.outside!==0)
    fails.push(snap.outside===null?'missing jurisdiction boundary audit':'out-of-jurisdiction swale');
  const regionalWallMs=Date.now()-t;
- const row={query,device,sha256,live,runWallMs:regionalWallMs,coreMs:snap.coreMs,waterPaths:snap.flowPaths,
+ const row={query,device,sha256,live,boundarySource:snap.boundarySource,fallbackControl,fallback:snap.fallback,runWallMs:regionalWallMs,coreMs:snap.coreMs,waterPaths:snap.flowPaths,
    count:snap.swales,source:snap.sourceFeatures,rendered:snap.visible,domPaths:snap.domPaths,maxLengthM:maxLength,maxSlope,unsafe:snap.unsafe,outside:snap.outside,
    errors:errors.slice(-5),fails,pass:fails.length===0};
 

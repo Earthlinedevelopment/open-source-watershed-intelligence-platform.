@@ -32031,7 +32031,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
   async function earthlineResolveAtomicUSStatePackage16556(profile16556){
     if(!profile16556||!profile16556.id)throw new Error('U.S. state profile is unavailable');
     if(earthlineAtomicStatePackageCache16556.has(profile16556.id)){const cached16556=earthlineAtomicStatePackageCache16556.get(profile16556.id);window.EARTHLINE_LAST_ATOMIC_STATE_PACKAGE_16556=cached16556;return cached16556;}
-    const provisional16556={name:profile16556.query,countryCode:'us',placeType:'region',lat:NaN,lng:NaN};
+    const provisional16556={name:profile16556.query,countryCode:'us',placeType:'region',lat:NaN,lng:NaN,stateAbbr16556:profile16556.abbr};
     const boundary16556=await earthlineResolveJurisdictionBoundary16539(profile16556.query,provisional16556,null,earthlineBoundaryCapabilities16539.usState);
     if(!boundary16556||!boundary16556.geometry)throw new Error('atomic state package did not resolve authoritative geometry');
     const rawBBox16556=Array.isArray(boundary16556.bbox)?boundary16556.bbox:earthlineGeometryBounds16556(boundary16556.geometry);
@@ -32112,9 +32112,27 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     }
     const params=new URLSearchParams({where:"NAME='"+earthlineSqlLiteral16539(stateName)+"'",outFields:'NAME,STUSAB,GEOID,INTPTLAT,INTPTLON',returnGeometry:'true',outSR:'4326',maxAllowableOffset:'0.0025',geometryPrecision:'5',f:'geojson'});
     const signal=(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')?AbortSignal.timeout(6500):undefined;
-    const response=await fetch(cap.endpoint+'?'+params.toString(),{mode:'cors',cache:'force-cache',signal,headers:{Accept:'application/geo+json,application/json'}});
-    if(!response.ok)throw new Error('administrative boundary HTTP '+response.status);
-    const data=await response.json();if(runToken&&!isCurrentRun(runToken))return null;
+    let data,source=cap.source,sourceVintage=cap.sourceVintage;
+    try{
+      const response=await fetch(cap.endpoint+'?'+params.toString(),{mode:'cors',cache:'force-cache',signal,headers:{Accept:'application/geo+json,application/json'}});
+      if(!response.ok)throw new Error('administrative boundary HTTP '+response.status);
+      data=await response.json();
+      if(!data?.features?.some(f=>f?.geometry&&earthlinePlaceKey16537(f.properties?.NAME||'')===earthlinePlaceKey16537(stateName)))throw Error('named national state boundary not returned');
+    }catch(error){
+      // Same-origin official Census fallback for transient upstream failure.
+      // Keep the accepted TIGERweb path first, and never synthesize a jurisdiction.
+      const abbr=String(loc?.stateAbbr16556||'').toUpperCase();
+      if(cap.id!=='us-census-state'||!/^[A-Z]{2}$/.test(abbr))throw error;
+      const local=await fetch('/data/jurisdiction/us-states-2025-500k/'+abbr+'.geojson',{cache:'force-cache',signal:AbortSignal.timeout(4000)});
+      if(!local.ok)throw Error('official Census local fallback HTTP '+local.status);
+      const pack=await local.json();
+      const selected=(pack?.features||[]).find(f=>f?.properties?.STUSAB===abbr&&earthlinePlaceKey16537(f.properties?.NAME||'')===earthlinePlaceKey16537(stateName)&&['Polygon','MultiPolygon'].includes(f.geometry?.type));
+      if(!selected)throw Error('local Census state identity or geometry failed verification');
+      data={type:'FeatureCollection',features:[selected]};
+      source='U.S. Census Bureau 2025 Cartographic Boundary Files — States (1:500,000)';sourceVintage='2025';
+      window.EARTHLINE_STATE_BOUNDARY_FALLBACK_20261231={state:stateName,abbr,source,reason:String(error?.message||error),at:new Date().toISOString()};
+    }
+    if(runToken&&!isCurrentRun(runToken))return null;
     const rows=Array.isArray(data&&data.features)?data.features.filter(f=>f&&f.geometry&&(f.geometry.type==='Polygon'||f.geometry.type==='MultiPolygon')):[];
     const named=rows.filter(f=>earthlinePlaceKey16537(f&&f.properties&&f.properties.NAME||'')===earthlinePlaceKey16537(stateName));
     const containing=(Number.isFinite(center[0])&&Number.isFinite(center[1]))?(named.length?named:rows).filter(f=>earthlinePointInJurisdiction16539(center,f.geometry)):[];
@@ -32124,7 +32142,7 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     const intLat16556=Number(chosen.properties&&chosen.properties.INTPTLAT),intLng16556=Number(chosen.properties&&chosen.properties.INTPTLON);
     const geometryCenter16556=(Number.isFinite(intLat16556)&&Number.isFinite(intLng16556))
       ?[intLng16556,intLat16556]:earthlineInteriorPoint16556(chosen.geometry,geometryBounds16556);
-    const out={geometry:chosen.geometry,prepared:earthlinePrepareJurisdiction16539(chosen.geometry),bbox:geometryBounds16556,center:geometryCenter16556,source:cap.source,sourceTier:cap.sourceTier,sourceVintage:cap.sourceVintage,capability:cap.id,placeType:cap.placeType,label:String(chosen.properties&&chosen.properties.NAME||stateName),code:String(chosen.properties&&chosen.properties.STUSAB||''),resolvedAt:new Date().toISOString()};
+    const out={geometry:chosen.geometry,prepared:earthlinePrepareJurisdiction16539(chosen.geometry),bbox:geometryBounds16556,center:geometryCenter16556,source,sourceTier:cap.sourceTier,sourceVintage,capability:cap.id,placeType:cap.placeType,label:String(chosen.properties&&chosen.properties.NAME||stateName),code:String(chosen.properties&&chosen.properties.STUSAB||''),resolvedAt:new Date().toISOString()};
     jurisdictionBoundaryCache16539.set(key,out);if(jurisdictionBoundaryCache16539.size>12)jurisdictionBoundaryCache16539.delete(jurisdictionBoundaryCache16539.keys().next().value);
     return out;
   }
