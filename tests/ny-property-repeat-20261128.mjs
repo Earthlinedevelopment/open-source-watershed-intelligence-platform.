@@ -35,8 +35,8 @@ page.on('console',m=>{if(m.type()==='error'){
   else pageErrors.push(m.text());
 }});
 if(candidate){ await page.route('**/*',async route=>{
-   const req=route.request(),url=new URL(req.url());
-   if(url.origin!==new URL(BASE).origin)return route.continue();
+   const req=route.request(),url=new globalThis.URL(req.url());
+   if(url.origin!==new globalThis.URL(BASE).origin)return route.continue();
    let rel;
    try{rel=decodeURIComponent(url.pathname).replace(/^\/+/, '')}catch{return route.abort()}
    if(!rel||rel.endsWith('/'))rel+='index.html';
@@ -181,7 +181,7 @@ async function runTarget(target,index){
     Number(snap.safeVisibility?.count)===snap.safeCount&&Number(p?.safeCount)===snap.safeCount&&
     Number(p?.publicationCount)===snap.safeCount&&snap.safetyAudit?.filter?.sourceOwner==='frozen-scientific-input';
   const safePass=published&&maskPass&&(zeroPass||positivePass);
-  const elderPass=snap.elder?.state==='committed'&&Number.isInteger(snap.elder?.featureCount)&&snap.elder.featureCount>=0&&String(snap.elder?.propertyRunIdentity||'').startsWith(target.lng.toFixed(6)+'|'+target.lat.toFixed(6)+'|');
+  const elderPass=snap.elder?.state==='committed'&&snap.elder?.mapPublished===true&&snap.elder?.summary?.coverageKnown===true&&Number.isInteger(snap.elder?.featureCount)&&snap.elder.featureCount>=0&&String(snap.elder?.propertyRunIdentity||'').startsWith(target.lng.toFixed(6)+'|'+target.lat.toFixed(6)+'|');
   const tierPass=snap.displayedTier==='property';
   const newErrors=pageErrors.slice(errorStart);
   return {name:target.name,elapsedMs:Date.now()-started,out,runError,settleError,centerPass,safePass,maskPass,zeroPass,positivePass,elderPass,elderWaitError,tierPass,newErrors,snap,pass:!runError&&!settleError&&!elderWaitError&&centerPass&&safePass&&elderPass&&tierPass&&newErrors.length===0};
