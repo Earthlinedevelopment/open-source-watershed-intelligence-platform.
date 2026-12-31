@@ -38,7 +38,7 @@ jobs:
           set -euo pipefail
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
             git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD > /tmp/earthline-diff.txt
-            if grep -Eq '^(index\.html|app/|data/|earthline-.*\.js)' /tmp/earthline-diff.txt; then
+            if grep -Eq '^(index\.html|v2/index\.html|app/|data/|earthline-.*\.js)' /tmp/earthline-diff.txt; then
               echo "runtime_changed=true" >> "$GITHUB_OUTPUT"
             else
               echo "runtime_changed=false" >> "$GITHUB_OUTPUT"

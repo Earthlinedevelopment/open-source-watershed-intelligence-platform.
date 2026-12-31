@@ -37,7 +37,7 @@ async function pinnedPage(){
    if(url.origin!==new URL(BASE).origin)return route.continue();
    let rel;
    try{rel=decodeURIComponent(url.pathname).replace(/^\/+/, '')}catch{return route.abort()}
-   if(!rel)rel='index.html';
+   if(!rel||rel.endsWith('/'))rel+='index.html';
    const local=path.resolve(ROOT,rel);
    if(local!==ROOT&&!local.startsWith(ROOT+path.sep))return route.abort();
    if(existsSync(local)&&statSync(local).isFile()){
@@ -55,7 +55,9 @@ async function region(query){
  const {ctx,page,errors}=await pinnedPage();let error=null;
  const t=Date.now();
  try{
-   await page.goto(BASE+'?earthline_airlock='+encodeURIComponent(query)+'_'+Date.now(),{waitUntil:'domcontentloaded',timeout:45000});
+   const address=BASE+(mobile&&query==='Michigan'?'v2/index.html':'')+'?earthline_airlock='+encodeURIComponent(query)+'_'+Date.now();
+   await page.goto(address,{waitUntil:'domcontentloaded',timeout:45000});
+   if(mobile&&query==='Michigan')await page.waitForURL(u=>u.origin===new URL(BASE).origin&&u.pathname==='/'&&u.searchParams.has('earthline_airlock'),{timeout:15000});
    await page.waitForSelector('#searchInput',{timeout:15000});
    await page.evaluate(q=>{
      const i=document.getElementById('searchInput'),b=document.getElementById('runBtn');

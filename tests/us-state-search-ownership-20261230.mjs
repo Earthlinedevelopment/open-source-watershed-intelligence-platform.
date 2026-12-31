@@ -7,7 +7,15 @@ const read=p=>readFileSync(resolve(root,p),'utf8');
 let checks=0;
 function check(value,label){assert.ok(value,label);checks++}
 function section(h,start,end){const a=h.indexOf(start),b=h.indexOf(end,a);assert.ok(a>=0&&b>a,start);return h.slice(a,b)}
-for(const path of ['index.html','v2/index.html']){
+const alias=read('v2/index.html');
+const redirectScripts=[...alias.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+check(redirectScripts.length===1&&!alias.includes('async function makeSwales('),'V2 is an alias, not a second engine');
+for(const href of ['https://earthlinedevelopment.org/v2/','https://earthlinedevelopment.org/v2/index.html?query=Michigan#swales-explained']){
+  const u=new URL(href);let target=null;
+  new Function('location','URL',redirectScripts[0][1])({href,search:u.search,hash:u.hash,replace:x=>{target=x}},URL);
+  check(target==='https://earthlinedevelopment.org/'+u.search+u.hash,'canonical URL retains parameters and tab');
+}
+for(const path of ['index.html']){
   const h=read(path),files={};
   let scripts=0;
   for(const [,attrs,code] of h.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)){

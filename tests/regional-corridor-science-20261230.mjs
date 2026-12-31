@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 let assertions=0;
-for(const path of ['index.html','v2/index.html']){
+for(const path of ['index.html']){
  const html=readFileSync(path,'utf8');
  const start=html.indexOf('  function regionalCorridorDistance20261230(');
  const finish=html.indexOf('  async function makeSwales(',start);
