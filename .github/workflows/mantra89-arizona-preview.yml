@@ -1,43 +1,32 @@
 name: Mantra 89 Arizona Property Evidence Preview
-
 on:
-  push:
-    branches: [pages-live]
-    paths:
-      - '.github/workflows/mantra89-arizona-preview.yml'
-      - 'candidate-mantra89/**'
-      - 'tests/mantra89-arizona-controls.mjs'
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   arizona-preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 12
     env:
-      EARTHLINE_URL: https://earthlinedevelopment.org/candidate-mantra89/
+      EARTHLINE_URL: https://earthlinedevelopment.org/
+      EARTHLINE_PINNED: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
+      - name: Record exact candidate checkout
+        run: |
+          git rev-parse HEAD
+          sha256sum index.html
       - name: Install Chromium
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
-      - name: Wait for same-origin preview deployment
-        run: |
-          for i in $(seq 1 18); do
-            STATUS=$(curl -Ls -o /dev/null -w '%{http_code}' "$EARTHLINE_URL")
-            if [ "$STATUS" = "200" ]; then exit 0; fi
-            echo "Preview not ready (HTTP $STATUS), retry $i"
-            sleep 10
-          done
-          echo "Preview unavailable" >&2
-          exit 1
-      - name: Run Arizona Regional and two Property controls
+      - name: Run Arizona Regional and Property repeat controls on exact checkout
         run: node tests/mantra89-arizona-controls.mjs
       - uses: actions/upload-artifact@v4
         if: always()
