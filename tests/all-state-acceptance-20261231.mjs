@@ -83,7 +83,7 @@ async function region(query){
      const s=map?.getSource?.('el-live-swales-15970');
      fc=s?._data||s?.serialize?.()?.data||null;
    }catch{}
-   return {profileId:pkg?.profileId||null,boundarySource:pkg?.boundary?.source||null,fallback:window.EARTHLINE_STATE_BOUNDARY_FALLBACK_20261231||null,coreMs:p?.phaseTotalsMs?.coreTotalMs??null,
+   return {profileId:pkg?.profileId||null,boundarySource:pkg?.boundary?.source||null,boundaryCenter:pkg?.center||null,boundaryBbox:pkg?.regionalExtent?.bbox||null,fallback:window.EARTHLINE_STATE_BOUNDARY_FALLBACK_20261231||null,coreMs:p?.phaseTotalsMs?.coreTotalMs??null,
      swales:u?.generated??null,sourceFeatures:u?.sourceFeatures??null,
      visible:u?.overlaySwaleLines??null,domPaths:document.querySelectorAll('#earthlineRegionalVectorOverlay16020 [data-layer="swale-opportunities"] > path.earthline-swale-core-16168').length,flowPaths:p?.waterPaths??null,
      unsafe:a?.unsafeSegments??null,outside:b?.outsideAfterClip?.swales??null,
@@ -103,6 +103,7 @@ async function region(query){
  if(errors.length)fails.push('uncaught JavaScript error');
  if(snap.tier!=='regional'||snap.profileId!==ids[query])fails.push('wrong run tier/target');
  if(fallbackControl&&(!/Cartographic Boundary/.test(snap.boundarySource||'')||snap.fallback?.abbr!=='NM'))fails.push('official local Census boundary fallback did not verify');
+ if(snap.fallback){const c=snap.boundaryCenter,b=snap.boundaryBbox;if(!c||!Array.isArray(b)||!Number.isFinite(c.lng)||!Number.isFinite(c.lat)||c.lng<b[0]||c.lng>b[2]||c.lat<b[1]||c.lat>b[3])fails.push('fallback reference center outside regional extent');}
  if(!Number.isFinite(snap.coreMs)||snap.coreMs>15000)fails.push('core exceeds 15-second ceiling');
  if(!Number.isInteger(snap.swales)||snap.swales<=0||
     snap.swales!==snap.sourceFeatures||snap.swales!==snap.visible||snap.swales!==snap.domPaths||snap.swales!==features.length)
@@ -116,7 +117,7 @@ async function region(query){
  if(!Number.isInteger(snap.outside)||snap.outside!==0)
    fails.push(snap.outside===null?'missing jurisdiction boundary audit':'out-of-jurisdiction swale');
  const regionalWallMs=Date.now()-t;
- const row={query,device,sha256,live,boundarySource:snap.boundarySource,fallbackControl,fallback:snap.fallback,runWallMs:regionalWallMs,coreMs:snap.coreMs,waterPaths:snap.flowPaths,
+ const row={query,device,sha256,live,boundarySource:snap.boundarySource,boundaryCenter:snap.boundaryCenter,fallbackControl,fallback:snap.fallback,runWallMs:regionalWallMs,coreMs:snap.coreMs,waterPaths:snap.flowPaths,
    count:snap.swales,source:snap.sourceFeatures,rendered:snap.visible,domPaths:snap.domPaths,maxLengthM:maxLength,maxSlope,unsafe:snap.unsafe,outside:snap.outside,
    errors:errors.slice(-5),fails,pass:fails.length===0};
 

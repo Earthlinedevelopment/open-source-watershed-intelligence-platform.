@@ -32139,7 +32139,9 @@ window.EARTHLINE_SWALE_GENERATION_AUDIT_16167=generationAudit;
     const chosen=containing[0]||named[0]||rows[0];
     if(!chosen)throw new Error('authoritative state polygon was not returned');
     const geometryBounds16556=earthlineGeometryBounds16556(chosen.geometry);
-    const intLat16556=Number(chosen.properties&&chosen.properties.INTPTLAT),intLng16556=Number(chosen.properties&&chosen.properties.INTPTLON);
+    const rawIntLat16556=chosen.properties?.INTPTLAT,rawIntLng16556=chosen.properties?.INTPTLON;
+    const intLat16556=rawIntLat16556==null||rawIntLat16556===''?NaN:Number(rawIntLat16556),
+          intLng16556=rawIntLng16556==null||rawIntLng16556===''?NaN:Number(rawIntLng16556);
     const geometryCenter16556=(Number.isFinite(intLat16556)&&Number.isFinite(intLng16556))
       ?[intLng16556,intLat16556]:earthlineInteriorPoint16556(chosen.geometry,geometryBounds16556);
     const out={geometry:chosen.geometry,prepared:earthlinePrepareJurisdiction16539(chosen.geometry),bbox:geometryBounds16556,center:geometryCenter16556,source,sourceTier:cap.sourceTier,sourceVintage,capability:cap.id,placeType:cap.placeType,label:String(chosen.properties&&chosen.properties.NAME||stateName),code:String(chosen.properties&&chosen.properties.STUSAB||''),resolvedAt:new Date().toISOString()};
