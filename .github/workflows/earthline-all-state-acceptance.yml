@@ -1,0 +1,68 @@
+name: Earthline all-state desktop and mobile acceptance
+on:
+  pull_request:
+    branches: [pages-live]
+    paths:
+      - index.html
+      - v2/index.html
+      - tests/all-state-acceptance-20261231.mjs
+      - .github/workflows/earthline-all-state-acceptance.yml
+      - earthline-*.js
+      - nl-property.mjs
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: earthline-all-state-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  states:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [desktop, mobile]
+        shard: [0,1,2,3,4,5,6,7,8,9]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Establish exact live or candidate provenance
+        id: provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          expected=$(sha256sum index.html | cut -d' ' -f1)
+          echo "Checkout HTML SHA256: $expected"
+          curl -Ls --max-time 20 -H 'Cache-Control: no-cache' "https://earthlinedevelopment.org/?earthline_audit=${GITHUB_SHA}" -o /tmp/earthline-audit-live.html || true
+          actual=$(sha256sum /tmp/earthline-audit-live.html 2>/dev/null | cut -d' ' -f1 || true)
+          if [ "$actual" = "$expected" ]; then
+            echo "Exact live homepage verified"
+            echo "live=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "Testing exact candidate checkout with real scientific sources"
+            echo "live=0" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install Chromium and validate test
+        run: |
+          node --check tests/all-state-acceptance-20261231.mjs
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Run all Regional and Property controls for shard
+        env:
+          EARTHLINE_AUDIT_SHARD: ${{ matrix.shard }}
+          EARTHLINE_AUDIT_DEVICE: ${{ matrix.device }}
+          EARTHLINE_AUDIT_LIVE: ${{ steps.provenance.outputs.live }}
+        run: node tests/all-state-acceptance-20261231.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: all-states-${{ matrix.device }}-${{ matrix.shard }}
+          path: artifacts/all-states-${{ matrix.device }}-${{ matrix.shard }}
+          retention-days: 14
