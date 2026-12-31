@@ -29,6 +29,9 @@ jobs:
       - name: Compile pinned browser release test
         run: |
           node --check tests/earthline-release-airlock.mjs
+          node --check tests/ny-property-repeat-20261128.mjs
+          node --check tests/mantra89-arizona-controls.mjs
+          python3 tools/earthline-canonical-swale-owner.py
           node tests/us-state-search-ownership-20261230.mjs
           node tests/regional-corridor-science-20261230.mjs
       - id: changes
@@ -38,7 +41,7 @@ jobs:
           set -euo pipefail
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
             git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD > /tmp/earthline-diff.txt
-            if grep -Eq '^(index\.html|v2/index\.html|app/|data/|earthline-.*\.js)' /tmp/earthline-diff.txt; then
+            if grep -Eq '^(index\.html|v2/index\.html|app/|data/|earthline-.*\.js|tests/(ny-property-repeat-20261128|mantra89-arizona-controls)\.mjs)' /tmp/earthline-diff.txt; then
               echo "runtime_changed=true" >> "$GITHUB_OUTPUT"
             else
               echo "runtime_changed=false" >> "$GITHUB_OUTPUT"
@@ -132,4 +135,38 @@ jobs:
         with:
           name: earthline-mobile-michigan-vermont
           path: artifacts/release-airlock
+          retention-days: 14
+  property-repeats:
+    needs: static
+    if: ${{ needs.static.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        control: [ny, az]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          git rev-parse HEAD
+          sha256sum index.html
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Test pinned exact Property runs with real source evidence
+        env:
+          EARTHLINE_PINNED: '1'
+          EARTHLINE_PROPERTY_CONTROL: ${{ matrix.control }}
+        run: node tests/ny-property-repeat-20261128.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: earthline-property-${{ matrix.control }}-candidate
+          path: |
+            artifacts/ny-repeat-live
+            artifacts/arizona-controls
           retention-days: 14

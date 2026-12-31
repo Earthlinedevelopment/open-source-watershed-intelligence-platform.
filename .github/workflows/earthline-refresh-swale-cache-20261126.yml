@@ -1,35 +1,19 @@
-name: Earthline one-time swale cache refresh
+name: Earthline canonical swale ownership check
 on:
   push:
     branches: [pages-live]
     paths:
+      - index.html
+      - tools/earthline-canonical-swale-owner.py
       - .github/workflows/earthline-refresh-swale-cache-20261126.yml
 permissions:
   contents: read
 jobs:
-  refresh:
+  canonical-owner:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Update swale script version from actual SHA256
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import hashlib, re
-          script = Path('earthline-property-swales.js').read_bytes()
-          version = hashlib.sha256(script).hexdigest()[:8].encode()
-          page = Path('index.html')
-          raw = page.read_bytes()
-          pattern = rb'earthline-property-swales\.js\?v=[A-Za-z0-9_-]+'
-          matches = list(re.finditer(pattern, raw))
-          if len(matches) != 1:
-              raise SystemExit(f'Refusing ambiguous HTML edit: {len(matches)} matches')
-          updated = re.sub(pattern, b'earthline-property-swales.js?v=' + version, raw, count=1)
-          page.write_bytes(updated)
-          print('Expected swale script cache version:', version.decode())
-          PY
-      - name: Review generated candidate diff (no repository mutation)
-        run: git diff --stat -- index.html
+      - name: Verify one inline swale owner without repository mutation
+        run: python3 tools/earthline-canonical-swale-owner.py

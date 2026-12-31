@@ -20,21 +20,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Wait for published hotfix HTML
-        id: publication
-        continue-on-error: true
+      - name: Verify exact deployed checkout before public browser test
         run: |
-          set -e
-          for i in $(seq 1 18); do
-            status=$(curl -Ls --max-time 20 -H 'Cache-Control: no-cache' -o /tmp/earthline_live.html -w '%{http_code}' "https://earthlinedevelopment.org/?m89_publish=${GITHUB_SHA}_${i}" || true)
-            if [ "$status" = "200" ] && grep -Fq 'rawLatM89' /tmp/earthline_live.html; then
-              echo 'Verified corrected state-boundary code on public origin'
+          set -euo pipefail
+          expected=$(sha256sum index.html | cut -d' ' -f1)
+          for i in $(seq 1 24); do
+            status=$(curl -Ls --max-time 20 -H 'Cache-Control: no-cache' -o /tmp/earthline_live.html -w '%{http_code}' "https://earthlinedevelopment.org/?earthline_sha=${GITHUB_SHA}_${i}" || true)
+            actual=$(sha256sum /tmp/earthline_live.html 2>/dev/null | cut -d' ' -f1 || true)
+            if [ "$status" = "200" ] && [ "$actual" = "$expected" ]; then
+              echo "Public origin serves exact checkout SHA256: $expected"
               exit 0
             fi
-            echo "Public origin has not served current fix yet (HTTP $status, attempt $i)"
+            echo "Waiting for exact Pages deployment (HTTP $status, attempt $i)"
             sleep 10
           done
-          echo 'Public homepage did not serve corrected boundary owner'
+          echo 'FAIL CLOSED: Public homepage does not match exact checkout'
           exit 1
       - name: Install Chromium
         run: |
@@ -48,10 +48,3 @@ jobs:
           name: mantra89-public-arizona-evidence
           path: artifacts/arizona-controls
           retention-days: 14
-      - name: Enforce public deployment provenance
-        if: always()
-        run: |
-          if [ '${{ steps.publication.outcome }}' != 'success' ]; then
-            echo 'FAIL CLOSED: Public origin did not serve the required Arizona boundary fix; browser diagnostics do not override provenance.'
-            exit 1
-          fi

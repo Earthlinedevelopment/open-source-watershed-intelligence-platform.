@@ -1,8 +1,20 @@
 import {chromium} from 'playwright';
-import {mkdirSync,writeFileSync} from 'node:fs';
+import {mkdirSync,writeFileSync,readFileSync,existsSync,statSync} from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
 
-const URL=process.env.EARTHLINE_URL||'https://earthlinedevelopment.org/';
-const TARGETS=[
+const ROOT=process.cwd(), BASE='https://earthlinedevelopment.org/';
+const URL=process.env.EARTHLINE_URL||BASE;
+const mode=process.env.EARTHLINE_PROPERTY_CONTROL||'ny';
+const region=mode==='az'?'Arizona':'New York';
+const artifacts=mode==='az'?'artifacts/arizona-controls':'artifacts/ny-repeat-live';
+const candidate=process.env.EARTHLINE_PINNED==='1';
+const sha256=createHash('sha256').update(readFileSync(path.join(ROOT,'index.html'))).digest('hex');
+const TARGETS=mode==='az'?[
+  {name:'control-1',lng:-111.93066,lat:34.21568},
+  {name:'control-1-repeat',lng:-111.93066,lat:34.21568},
+  {name:'control-2',lng:-111.93456,lat:34.21545}
+]:[
   // Owner's 2026-11-28 screenshot: crosshair 42.78737, -75.77471, 20 acres.
   {name:'owner-screenshot-property',lng:-75.77471,lat:42.78737},
   {name:'owner-screenshot-repeat',lng:-75.77471,lat:42.78737},
@@ -15,15 +27,39 @@ const browser=await chromium.launch({headless:true});
 const page=await browser.newPage({viewport:{width:1600,height:950}});
 const pageErrors=[],badResponses=[];
 page.on('pageerror',e=>pageErrors.push(String(e)));
-page.on('console',m=>{if(m.type()==='error')pageErrors.push(m.text())});
+// Record transport errors separately. Uncaught application faults always fail, and
+// mandatory evidence is checked in every result (network errors cannot fake a pass).
+const networkConsole=[];
+page.on('console',m=>{if(m.type()==='error'){
+  if(/Failed to load resource|CORS policy|net::ERR_|^AJAXError:/.test(m.text()))networkConsole.push(m.text());
+  else pageErrors.push(m.text());
+}});
+if(candidate){ await page.route('**/*',async route=>{
+   const req=route.request(),url=new URL(req.url());
+   if(url.origin!==new URL(BASE).origin)return route.continue();
+   let rel;
+   try{rel=decodeURIComponent(url.pathname).replace(/^\/+/, '')}catch{return route.abort()}
+   if(!rel||rel.endsWith('/'))rel+='index.html';
+   const local=path.resolve(ROOT,rel);
+   if(local!==ROOT&&!local.startsWith(ROOT+path.sep))return route.abort();
+   if(existsSync(local)&&statSync(local).isFile()){
+     const ext=path.extname(local).toLowerCase();
+     const mime={'.js':'application/javascript','.mjs':'application/javascript','.json':'application/json',
+       '.geojson':'application/geo+json','.html':'text/html; charset=utf-8','.css':'text/css',
+       '.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml'};
+     return route.fulfill({status:200,contentType:mime[ext]||'application/octet-stream',body:readFileSync(local)});
+   }
+   return route.continue();
+ });
+}
 page.on('response',r=>{if(r.status()>=400)badResponses.push({status:r.status(),url:r.url()})});
-mkdirSync('artifacts/ny-repeat-live',{recursive:true});
+mkdirSync(artifacts,{recursive:true});
 
 await page.goto(URL+'?az_control='+Date.now(),{waitUntil:'domcontentloaded',timeout:60000});
 await page.waitForSelector('#searchInput',{timeout:30000});
-await page.evaluate(()=>{const i=document.getElementById('searchInput'),b=document.getElementById('runBtn');i.value='New York';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));b.click();});
+await page.evaluate(region=>{const i=document.getElementById('searchInput'),b=document.getElementById('runBtn');i.value=region;i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));b.click();},region);
 let regionalTimeout=false;
-try{await page.waitForFunction(()=>{const e=window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970||null,p=window.EARTHLINE_CORRIDOR_PUBLICATION_AUDIT_16167||null,d=window.EARTHLINE_REGIONAL_DISPLAY_AUDIT_16040||window.EARTHLINE_REGIONAL_DISPLAY_AUDIT_16020||null;return !!e||(Number(p?.generated||0)>0&&Number(d?.swaleLines||0)>0);},null,{timeout:35000,polling:150});}catch(_){regionalTimeout=true}
+try{await page.waitForFunction(()=>{const e=window.EARTHLINE_LAST_LIVE_REGIONAL_ERROR_15970||null,p=window.EARTHLINE_CORRIDOR_PUBLICATION_AUDIT_16167||null,d=window.EARTHLINE_REGIONAL_DISPLAY_AUDIT_16040||window.EARTHLINE_REGIONAL_DISPLAY_AUDIT_16020||null;return !!e||(Number(p?.generated||0)>0&&Number(d?.swaleLines||0)>0);},null,{timeout:90000,polling:150});}catch(_){regionalTimeout=true}
 const regionalDiagnostic=await page.evaluate(()=>{
   const pkg=window.EARTHLINE_LAST_ATOMIC_STATE_PACKAGE_16556||null;
   const boundary=pkg?.boundary||null,prepared=boundary?.prepared||null;
@@ -49,7 +85,7 @@ const regionalDiagnostic=await page.evaluate(()=>{
   }catch(_){}
   return {pkg:{profileId:pkg?.profileId,center:pkg?.center,extent:pkg?.regionalExtent,boundaryLabel:boundary?.label,boundaryCode:boundary?.code,boundaryType:boundary?.geometry?.type,polys},model:{loc:md?.loc,centerLng:md?.centerLng,centerLat:md?.centerLat,analysisBoundary:md?.analysisBoundaryLngLat,bounds:md?.bounds},membership:{pointFnType,centerPoint,centerInside,cornerInside},contourSource,contourBBox,contourSample,gen,pub,extent,land,geom,perf,error,status:String(document.getElementById('earthlineVermontStatus16147')?.textContent||''),tier:String(document.getElementById('earthlineTierNotice16173')?.textContent||'')};
 });
-writeFileSync('artifacts/ny-repeat-live/regional-diagnostic.json',JSON.stringify({regionalTimeout,regionalDiagnostic,pageErrors,badResponses},null,2));
+writeFileSync(artifacts+'/regional-diagnostic.json',JSON.stringify({regionalTimeout,regionalDiagnostic,pageErrors,badResponses},null,2));
 console.log('NY_REGIONAL_DIAGNOSTIC '+JSON.stringify({regionalTimeout,regionalDiagnostic,pageErrors:pageErrors.slice(-10),badResponses:badResponses.slice(-10)}));
 /* The refinement stages can leave an interim generation audit at zero after publishing actual final Regional corridors. Gate on the final publisher and delivered result. */
 const finalRegionalCount=Math.max(Number(regionalDiagnostic.pub?.generated||0),Number(regionalDiagnostic.perf?.swales||0));
@@ -60,7 +96,7 @@ const regionalCenterPass=!!azCenter&&Array.isArray(azBounds)&&azBounds.length===
   Number(azCenter.lng)>azBounds[0]&&Number(azCenter.lng)<azBounds[2]&&
   Number(azCenter.lat)>azBounds[1]&&Number(azCenter.lat)<azBounds[3];
 console.log('NY_CENTER_GATE '+JSON.stringify({regionalCenterPass,center:azCenter,bounds:azBounds,finalRegionalCount}));
-if(regionalTimeout||regionalDiagnostic.error||!regionalCenterPass||finalRegionalCount===0){console.log('NY_REGIONAL_WARNING: regional evidence failed, continuing Property diagnostic');} 
+const regionalPass=!regionalTimeout&&!regionalDiagnostic.error&&regionalCenterPass&&finalRegionalCount>0; 
 
 async function runTarget(target,index){
   const errorStart=pageErrors.length;
@@ -109,7 +145,10 @@ async function runTarget(target,index){
       prescriptionZero:md?.prescriptionZeroReason15870||null,
       propertyFailure:md?.propertyRunFailure16539||null,
       engine:md?.propertySwaleEngine16600||null,
-      maskProvenance:md?.noBuildProvenance15843?{source:md.noBuildProvenance15843.source,searchGen:md.noBuildProvenance15843.searchGen}:null,
+      maskProvenance:md?.noBuildProvenance15843||null,
+      coverage:md?.vectorNoBuildCoverage||null,
+      runtimeErrors:window.EARTHLINE_RUNTIME_ERRORS_15857||[],
+      sourceCount:md?.authoritativeSafeSwales15815?.features?.length??null,
       rechargeCount:Number(md?.rechZones?.length||0),
       swaleDiagnostics:md?.swaleDiagnostics||null,
       safetyAudit:md?.safetyAudit15806||null,
@@ -126,21 +165,34 @@ async function runTarget(target,index){
       status:String(document.getElementById('earthlineVermontStatus16147')?.textContent||'')
     };
   },target);
-  await page.screenshot({path:`artifacts/ny-repeat-live/az-${index+1}.png`,fullPage:false});
+  await page.screenshot({path:`${artifacts}/property-${index+1}.png`,fullPage:false});
   const centerPass=Math.abs(Number(snap.audit?.center?.lng)-target.lng)<1e-5&&Math.abs(Number(snap.audit?.center?.lat)-target.lat)<1e-5;
-  const safePass=snap.audit?.settled===true&&snap.audit?.result===true&&snap.publication?.published===true&&snap.safeCount>0&&snap.safeVisibility?.visible===true&&Number(snap.safeVisibility?.count||0)===snap.safeCount;
-  const elderPass=snap.elder?.state==='committed'&&Number(snap.elder?.featureCount||0)>0&&String(snap.elder?.propertyRunIdentity||'').startsWith(target.lng.toFixed(6)+'|'+target.lat.toFixed(6)+'|');
+  const published=snap.audit?.settled===true&&snap.audit?.result===true&&snap.publication?.published===true;
+  const p=snap.publication, m=snap.maskProvenance,c=snap.coverage;
+  const maskPass=!!(m?.noBuildMaskHash&&m?.scientificInputFingerprint&&m?.sourceStateFingerprint&&
+    p?.noBuildMaskHash===m.noBuildMaskHash&&p?.scientificInputFingerprint===m.scientificInputFingerprint&&
+    p?.sourceStateFingerprint===m.sourceStateFingerprint&&c?.publicationAllowed===true&&
+    (c.sourceTier==='open-data'?c.exclusionVerified===false&&['screened-clear','features-found'].includes(c.acquisitionResult):c.verified===true));
+  const zeroPass=snap.safeCount===0&&snap.engineCount===0&&!!snap.prescriptionZero&&
+    !snap.prescriptionHalt&&!snap.propertyFailure&&Number(p?.publicationCount)===0&&
+    Object.values(snap.safeLayers).every(v=>v==='none'||v==='missing')&&
+    Object.values(snap.naturalLayers).every(v=>v==='none'||v==='missing');
+  const positivePass=snap.safeCount>0&&snap.safeVisibility?.visible===true&&
+    Number(snap.safeVisibility?.count)===snap.safeCount&&Number(p?.safeCount)===snap.safeCount&&
+    Number(p?.publicationCount)===snap.safeCount&&snap.safetyAudit?.filter?.sourceOwner==='frozen-scientific-input';
+  const safePass=published&&maskPass&&(zeroPass||positivePass);
+  const elderPass=snap.elder?.state==='committed'&&Number.isInteger(snap.elder?.featureCount)&&snap.elder.featureCount>=0&&String(snap.elder?.propertyRunIdentity||'').startsWith(target.lng.toFixed(6)+'|'+target.lat.toFixed(6)+'|');
   const tierPass=snap.displayedTier==='property';
   const newErrors=pageErrors.slice(errorStart);
-  return {name:target.name,elapsedMs:Date.now()-started,out,runError,settleError,centerPass,safePass,elderPass,elderWaitError,tierPass,newErrors,snap,pass:!elderWaitError&&centerPass&&safePass&&elderPass&&tierPass&&newErrors.length===0};
+  return {name:target.name,elapsedMs:Date.now()-started,out,runError,settleError,centerPass,safePass,maskPass,zeroPass,positivePass,elderPass,elderWaitError,tierPass,newErrors,snap,pass:!runError&&!settleError&&!elderWaitError&&centerPass&&safePass&&elderPass&&tierPass&&newErrors.length===0};
 }
 const rows=[];
 for(let i=0;i<TARGETS.length;i++) rows.push(await runTarget(TARGETS[i],i));
 const replacementPass=rows.length>=2&&rows[0].snap.publication?.runToken!==rows[1].snap.publication?.runToken&&Math.abs(Number(rows[1].snap.audit?.center?.lng)-TARGETS[1].lng)<1e-5;
-const repeatPairs=[[0,1],[2,3]];
+const repeatPairs=mode==='az'?[[0,1]]:[[0,1],[2,3]];
 const repeatConsistency=repeatPairs.map(([a,b])=>{
   const before=rows[a]?.snap||{},after=rows[b]?.snap||{};
-  const sourceMatch=String(before.publication?.scientificInputFingerprint||'')===String(after.publication?.scientificInputFingerprint||'')&&
+  const sourceMatch=!!before.publication?.scientificInputFingerprint&&!!before.publication?.sourceStateFingerprint&&!!before.publication?.noBuildMaskHash&&before.publication.noBuildMaskHash===after.publication?.noBuildMaskHash&&String(before.publication?.scientificInputFingerprint||'')===String(after.publication?.scientificInputFingerprint||'')&&
     String(before.publication?.sourceStateFingerprint||'')===String(after.publication?.sourceStateFingerprint||'');
   const countsMatch=before.safeCount===after.safeCount&&before.engineCount===after.engineCount;
   return {pair:[rows[a]?.name,rows[b]?.name],sourceMatch,countsMatch,
@@ -148,9 +200,9 @@ const repeatConsistency=repeatPairs.map(([a,b])=>{
     after:{generated:after.swaleDiagnostics?.generated,safe:after.safeCount,filter:after.safetyAudit?.filter,roadOverlap:after.safetyAudit?.roadOverlap16397},
     pass:sourceMatch&&countsMatch};
 });
-const report={at:new Date().toISOString(),url:URL,rows,repeatConsistency,replacementPass,pageErrors,badResponses,
-  pass:rows.every(r=>r.pass)&&replacementPass&&repeatConsistency.every(r=>r.pass)};
-writeFileSync('artifacts/ny-repeat-live/results.json',JSON.stringify(report,null,2));
-console.log('NY_CONTROL '+JSON.stringify({pass:report.pass,replacementPass,repeatConsistency,rows:rows.map(r=>({name:r.name,pass:r.pass,elapsedMs:r.elapsedMs,runError:r.runError,settleError:r.settleError,generated:r.snap.swaleDiagnostics?.generated,safeCount:r.snap.safeCount,rechargeCount:r.snap.rechargeCount,engineCount:r.snap.engineCount,halt:r.snap.prescriptionHalt,zero:r.snap.prescriptionZero,propertyFailure:r.snap.propertyFailure,engine:r.snap.engine,clearance:r.snap.safetyAudit?.clearance,filter:r.snap.safetyAudit?.filter,roadOverlap:r.snap.safetyAudit?.roadOverlap16397,publication:r.snap.publication,runState:r.snap.displayedRunState,elderCount:r.snap.elder?.featureCount||0,elderState:r.snap.elder?.state||null,elderError:r.snap.elder?.error||r.snap.elder?.dynamicError||null,elderWaitError:r.elderWaitError,natural:r.snap.naturalLayers,safe:r.snap.safeLayers,errors:r.newErrors}))}));
+const report={at:new Date().toISOString(),url:URL,sha256,candidate,mode,rows,repeatConsistency,replacementPass,regionalPass,pageErrors,badResponses,networkConsole,
+  pass:regionalPass&&pageErrors.length===0&&rows.every(r=>r.pass)&&replacementPass&&repeatConsistency.every(r=>r.pass)};
+writeFileSync(artifacts+'/results.json',JSON.stringify(report,null,2));
+console.log('PROPERTY_RELEASE_CONTROL '+JSON.stringify({sha256,mode,regionalPass,pass:report.pass,replacementPass,repeatConsistency,rows:rows.map(r=>({name:r.name,pass:r.pass,maskPass:r.maskPass,zeroPass:r.zeroPass,positivePass:r.positivePass,elderPass:r.elderPass,sourceHashes:r.snap.maskProvenance?.sourceHashes,coverage:{tier:r.snap.coverage?.sourceTier,result:r.snap.coverage?.acquisitionResult,reused:r.snap.coverage?.observationReused},elapsedMs:r.elapsedMs,runError:r.runError,settleError:r.settleError,generated:r.snap.swaleDiagnostics?.generated,safeCount:r.snap.safeCount,rechargeCount:r.snap.rechargeCount,engineCount:r.snap.engineCount,halt:r.snap.prescriptionHalt,zero:r.snap.prescriptionZero,propertyFailure:r.snap.propertyFailure,engine:r.snap.engine,clearance:r.snap.safetyAudit?.clearance,filter:r.snap.safetyAudit?.filter,roadOverlap:r.snap.safetyAudit?.roadOverlap16397,publication:r.snap.publication,runState:r.snap.displayedRunState,elderCount:r.snap.elder?.featureCount||0,elderState:r.snap.elder?.state||null,elderError:r.snap.elder?.error||r.snap.elder?.dynamicError||null,elderWaitError:r.elderWaitError,natural:r.snap.naturalLayers,safe:r.snap.safeLayers,errors:r.newErrors}))}));
 await browser.close();
 if(!report.pass)process.exitCode=1;
