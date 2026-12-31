@@ -1,0 +1,50 @@
+name: Earthline exact St. Albans owner parcel diagnostic
+on:
+  pull_request:
+    branches: [pages-live]
+    paths:
+      - tests/st-albans-exact-parcel-20261231.mjs
+      - .github/workflows/earthline-st-albans-exact-parcel.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [current, rollback]
+        device: [desktop, mobile]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.variant == 'rollback' && '67503f620b000cff41a4ef7c86d311661e2ce563' || github.event.pull_request.head.sha || github.sha }}
+          path: site
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node --check tests/st-albans-exact-parcel-20261231.mjs
+      - name: Run exact St. Albans parcel from owner screenshot
+        env:
+          EARTHLINE_SITE_ROOT: site
+          EARTHLINE_VARIANT: ${{ matrix.variant }}
+          EARTHLINE_AUDIT_DEVICE: ${{ matrix.device }}
+          EARTHLINE_AUDIT_SHARD: 0
+          EARTHLINE_AUDIT_LIVE: 0
+        run: node tests/st-albans-exact-parcel-20261231.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: st-albans-${{ matrix.variant }}-${{ matrix.device }}
+          path: artifacts/st-albans-*
+          retention-days: 14
