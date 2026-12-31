@@ -80,7 +80,7 @@ async function region(query){
    }catch{}
    return {profileId:pkg?.profileId||null,coreMs:p?.phaseTotalsMs?.coreTotalMs??null,
      swales:u?.generated??null,sourceFeatures:u?.sourceFeatures??null,
-     visible:u?.overlaySwaleLines??null,flowPaths:p?.waterPaths??null,
+     visible:u?.overlaySwaleLines??null,domPaths:document.querySelectorAll('#earthlineRegionalVectorOverlay16020 [data-layer="swale-opportunities"] > path.earthline-swale-core-16168').length,flowPaths:p?.waterPaths??null,
      unsafe:a?.unsafeSegments??null,outside:b?.outsideAfterClip?.swales??null,
      features:Array.isArray(fc?.features)?fc.features.map(f=>({
        coords:f?.geometry?.coordinates||null,slope:Number(f?.properties?.slope_pct)
@@ -94,12 +94,12 @@ async function region(query){
  const maxLength=lengths.length?Math.max(...lengths):null;
  const slopes=features.map(f=>f.slope),maxSlope=slopes.length?Math.max(...slopes):null;
  const fails=[];
- if(error||snap.failure)fails.push('engine failed: '+String(error||snap.failure).slice(0,140));
+ if(error||snap.failure)fails.push('engine failed: '+String(error||snap.failure?.error||JSON.stringify(snap.failure)).slice(0,240));
  if(errors.length)fails.push('uncaught JavaScript error');
  if(snap.tier!=='regional'||snap.profileId!==ids[query])fails.push('wrong run tier/target');
  if(!Number.isFinite(snap.coreMs)||snap.coreMs>15000)fails.push('core exceeds 15-second ceiling');
  if(!Number.isInteger(snap.swales)||snap.swales<=0||
-    snap.swales!==snap.sourceFeatures||snap.swales!==snap.visible||snap.swales!==features.length)
+    snap.swales!==snap.sourceFeatures||snap.swales!==snap.visible||snap.swales!==snap.domPaths||snap.swales!==features.length)
    fails.push('no swales or publication/source/display disagreement');
  if(!Number.isFinite(maxLength)||maxLength>4005)fails.push('invalid or overlong source corridor');
  if(!Number.isFinite(maxSlope)||maxSlope>4.0001||slopes.some(x=>!Number.isFinite(x)||x<0))
@@ -110,7 +110,7 @@ async function region(query){
  if(!Number.isInteger(snap.outside)||snap.outside!==0)
    fails.push(snap.outside===null?'missing jurisdiction boundary audit':'out-of-jurisdiction swale');
  const row={query,sha256,runWallMs:Date.now()-t,coreMs:snap.coreMs,waterPaths:snap.flowPaths,
-   count:snap.swales,maxLengthM:maxLength,maxSlope,unsafe:snap.unsafe,outside:snap.outside,
+   count:snap.swales,source:snap.sourceFeatures,rendered:snap.visible,domPaths:snap.domPaths,maxLengthM:maxLength,maxSlope,unsafe:snap.unsafe,outside:snap.outside,
    errors:errors.slice(-5),fails,pass:fails.length===0};
  rows.push(row);console.log('EARTHLINE_RELEASE_AIRLOCK '+JSON.stringify(row));
  await page.screenshot({path:'artifacts/release-airlock/'+query.toLowerCase().replace(/\s+/g,'-')+'.png'}).catch(()=>{});
