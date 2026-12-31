@@ -10336,6 +10336,10 @@ function earthlinePropertySourceKey20261230(){
       GW,GH,M.cellM,M.viewZoom,earthlineHashBytes15843(M.inP),sources]);
   }catch(_){return null;}
 }
+function earthlinePropertySourceFrame20261230(){
+  return JSON.stringify([M.propertyJurisdiction16516?.boundaryKey||null,
+    Number(M.centerLng).toFixed(7),Number(M.centerLat).toFixed(7),GW,GH,M.cellM]);
+}
 function earthlinePropertySourceGet20261230(key){
   const e=key&&earthlinePropertySourceObservations20261230.get(key);
   if(!e)return null;
@@ -10399,7 +10403,12 @@ function earthlineBuildNoBuildMask(){
   const woods=document.createElement('canvas');
   woods.width=GW;woods.height=GH;
   const wc=woods.getContext('2d');
-  const sourceObs20261230=earthlinePropertySourceGet20261230(earthlinePropertySourceKey20261230());
+  // The vector acquisition owns this observation's identity; do not re-derive
+  // it from changing map style/source state during the later prescription stage.
+  const owner20261230=M._propertySourceObservation20261230;
+  const sourceObs20261230=owner20261230&&owner20261230.generation===M.searchGen&&
+    owner20261230.frame===earthlinePropertySourceFrame20261230()
+    ?earthlinePropertySourceGet20261230(owner20261230.key):null;
   let woodFeatures=0;
   if(sourceObs20261230?.woodland){
     woodFeatures=sourceObs20261230.woodFeatures;
@@ -10517,14 +10526,16 @@ function earthlineBuildNoBuildMask(){
     pondMaskHash:M.pond?earthlineHashBytes15843(M.pond):null
   };
   const sourceStateFingerprint15843=earthlineHashBytes15843(JSON.stringify({
-    stamp,maskSourceHashes:{vector:hashes15843.vectorNoBuildMaskHash,impervious:hashes15843.imperviousRasterHash,manual:hashes15843.manualMaskHash,water:hashes15843.waterCoreMaskHash},cellM:cell,hardRadius,waterRadius,
-    vectorStyleReady:!!vectorCoverage15843.styleReady,
+    frame:earthlinePropertySourceFrame20261230(),
+    maskSourceHashes:{vector:hashes15843.vectorNoBuildMaskHash,impervious:hashes15843.imperviousRasterHash,manual:hashes15843.manualMaskHash,water:hashes15843.waterCoreMaskHash},
+    cellM:cell,hardRadius,waterRadius,
     vectorLayerCount:Number(vectorCoverage15843.layerCount||0),
     // Viewport-wide counts and canvas availability are observational, not evidence
     // identities. The actual parcel raster hashes, source verdict and coverage own
     // the science identity; counts remain in the provenance below.
     vectorSourceTier:vectorCoverage15843.sourceTier||null,
     vectorAcquisitionResult:vectorCoverage15843.acquisitionResult||null,
+    vectorExclusionVerified:!!vectorCoverage15843.exclusionVerified,
     woodlandCoreHash:hashes15843.vectorCoreMaskHash,
     imperviousRasterAvailable:hasImperv,
     manualExclusionCount:manualExclusionCount15843
@@ -10548,6 +10559,9 @@ function earthlineBuildNoBuildMask(){
     capturedAt:new Date().toISOString(),
     hashAlgorithm:"paired-fnv1a32-v1",
     noBuildStamp:stamp,
+    observationFrame:earthlinePropertySourceFrame20261230(),
+    observationWoodlandReused:!!(sourceObs20261230?.woodland&&vectorCoverage15843.observationReused),
+    woodlandRasterHash:earthlineHashBytes15843(woodland),
     sourceStateFingerprint:sourceStateFingerprint15843,
     scientificInputFingerprint:scientificInputFingerprint15843,
     grid:{width:GW,height:GH,cellM:cell},
@@ -12256,6 +12270,8 @@ async function directGeocode(q){
 
   async function vectorNoBuild15778(myGen=M.searchGen){
     const sourceKey20261230=earthlinePropertySourceKey20261230();
+    M._propertySourceObservation20261230=null;
+    const sourceFrame20261230=earthlinePropertySourceFrame20261230();
     const priorSource20261230=earthlinePropertySourceGet20261230(sourceKey20261230);
     if(priorSource20261230&&!earthlineIsStale(myGen)){
       M.vectorNoBuildMask=priorSource20261230.vector.slice();
@@ -12264,6 +12280,7 @@ async function directGeocode(q){
       M.vectorNoBuildCoverage=JSON.parse(JSON.stringify(priorSource20261230.coverage));
       M.vectorNoBuildCoverage.observationReused=true;
       M.vectorNoBuildCoverage.observationCapturedAt=priorSource20261230.at;
+      M._propertySourceObservation20261230={generation:myGen,frame:sourceFrame20261230,key:sourceKey20261230};
       M._noBuildStamp="";
       return true;
     }
@@ -12454,6 +12471,7 @@ async function directGeocode(q){
         at:Date.now(),vector:mask.slice(),count,stamp:M.vectorNoBuildStamp,
         coverage:JSON.parse(JSON.stringify(c))
       });
+      M._propertySourceObservation20261230={generation:myGen,frame:sourceFrame20261230,key:sourceKey20261230};
     }
     return !!(c.verified||c.publicationAllowed===true);
   }
